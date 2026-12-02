@@ -64,6 +64,10 @@ private class TimedFactory(private val delegate: LlmEngineFactory) : LlmEngineFa
 private class TimedEngine(private val delegate: LlmEngine) : LlmEngine {
     override fun conversation(sampling: LlmSampling): LlmConversation = TimedConversation(delegate.conversation(sampling))
 
+    // Předat runtime, ne nechat výchozí implementaci: LiteRT-LM si systémový prompt pamatuje sám.
+    override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
+        TimedConversation(delegate.conversation(sampling, systemPrompt))
+
     override fun close() = delegate.close()
 }
 

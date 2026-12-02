@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +49,9 @@ import eu.tintera.ai.playground.ui.Icons
 fun ChatScreen(session: ChatSession, onBack: () -> Unit) {
     val messages by session.messages.collectAsState()
     val generating by session.generating.collectAsState()
+    val systemPrompt by session.systemPrompt.collectAsState()
     var input by rememberSaveable(session) { mutableStateOf("") }
+    var showSystem by rememberSaveable(session) { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // Na konec při nové zprávě i při každém kousku odpovědi.
@@ -65,6 +68,10 @@ fun ChatScreen(session: ChatSession, onBack: () -> Unit) {
                     IconButton(onClick = onBack) { Icon(Icons.Back, contentDescription = "Back") }
                 },
                 actions = {
+                    // Systémový prompt: model ho spočítá jednou a u dalších zpráv bere z paměti.
+                    TextButton(onClick = { showSystem = !showSystem }) {
+                        Text(if (systemPrompt.isBlank()) "System" else "System ✓")
+                    }
                     IconButton(onClick = session::clear, enabled = messages.isNotEmpty()) {
                         Icon(Icons.Refresh, contentDescription = "New conversation")
                     }
@@ -72,31 +79,42 @@ fun ChatScreen(session: ChatSession, onBack: () -> Unit) {
             )
         },
         bottomBar = {
-            Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("Message") },
-                    modifier = Modifier.weight(1f).testTag("chat-input"),
-                    maxLines = 5,
-                )
-                if (generating) {
-                    FilledIconButton(
-                        onClick = session::stop,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(52.dp),
-                    ) { Icon(Icons.Stop, contentDescription = "Stop") }
-                } else {
-                    FilledIconButton(
-                        onClick = { session.send(input); input = "" },
-                        enabled = input.isNotBlank(),
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(52.dp),
-                    ) { Icon(Icons.Send, contentDescription = "Send") }
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                if (showSystem) {
+                    OutlinedTextField(
+                        value = systemPrompt,
+                        onValueChange = session::setSystemPrompt,
+                        label = { Text("System prompt") },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("system-input"),
+                        maxLines = 6,
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text("Message") },
+                        modifier = Modifier.weight(1f).testTag("chat-input"),
+                        maxLines = 5,
+                    )
+                    if (generating) {
+                        FilledIconButton(
+                            onClick = session::stop,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(52.dp),
+                        ) { Icon(Icons.Stop, contentDescription = "Stop") }
+                    } else {
+                        FilledIconButton(
+                            onClick = { session.send(input); input = "" },
+                            enabled = input.isNotBlank(),
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(52.dp),
+                        ) { Icon(Icons.Send, contentDescription = "Send") }
+                    }
                 }
             }
         },
@@ -178,5 +196,5 @@ private fun AnswerMetrics.describe(): List<String> = buildList {
     firstTokenMs?.let { add("first token ${formatSeconds(it)}") }
     tokensPerSecond?.let { add("≈ ${oneDecimal(it)} tokens/s") }
     charsPerSecond?.let { add("${oneDecimal(it)} chars/s") }
-    add("prompt ≈ $promptTokens/$tokenLimit tokens")
+    add(if (systemTokens > 0) "system ≈ $systemTokens + prompt ≈ $promptTokens/$tokenLimit tokens" else "prompt ≈ $promptTokens/$tokenLimit tokens")
 }

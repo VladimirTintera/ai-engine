@@ -52,5 +52,15 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
+}
+
+// `-PliteRtTestModel=<soubor.litertlm>`: LiteRtSystemPromptTest pustí skutečný model (gigabajty).
+// litertlm-jvm je přeložená pro Javu 21 (class file 65), kód modulu zůstává na 17 kvůli Androidu.
+tasks.named<Test>("jvmTest") {
+    providers.gradleProperty("liteRtTestModel").orNull?.let { systemProperty("liteRtTestModel", it) }
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }

@@ -274,7 +274,9 @@ in this build or its CI and is never published.
   models (Gemini Nano, Apple Intelligence) where available.
 - **Conversation test**: streamed answer with model load time, time to first token, tokens/s
   (estimated from runtime chunks) and chars/s, and a Stop button. The history is put into the
-  prompt by the app and the oldest turns are dropped to fit `ModelInfo.tokenLimit`.
+  prompt by the app and the oldest turns are dropped to fit `ModelInfo.tokenLimit`. **System**
+  in the top bar sets a system prompt, which goes to `generate` separately (see
+  [docs/on-device-ai.md](docs/on-device-ai.md), "System prompt").
 
 ```bash
 cd samples/playground

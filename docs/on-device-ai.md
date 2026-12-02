@@ -105,6 +105,31 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
   the same check as `llama-server` (`llama_memory_seq_pos_min` against `n_swa`). Answers do not
   depend on earlier conversations, apart from rounding in differently split batches.
 
+## System prompt
+
+`OnDeviceAi.generate(variant, prompt, systemPrompt)` takes instructions that stay the same across
+requests (role, command catalog, answer format) apart from the variable `prompt`.
+`LlmEngine.conversation(sampling, systemPrompt)` carries them to the runtime. Both have default
+implementations that put the system prompt in front of the first message, so Gemini Nano, Apple
+Intelligence and custom implementations work unchanged.
+
+- **llama.cpp** uses the default: the system prompt is the start of every prompt, and the prefix
+  cache (above) does not compute it again.
+- **LiteRT-LM on the CPU** computes it once: a base conversation with `systemInstruction` and
+  `prefillPrefaceOnInit`, cloned for every request (`Conversation.clone`). LiteRT-LM has automatic
+  prefix caching (`CachedSession`) only in its C++ core and JS API, not in Kotlin.
+- **LiteRT-LM on the GPU** puts it in `systemInstruction` of every conversation and computes it
+  each time. Cloning on the GPU costs more than computing again.
+
+Gemma 4 E2B on the Unisoc T765, a ~390-token system prompt and a short command, time to the first
+token from the second request on:
+
+| Runtime | System prompt in the message | `systemPrompt` |
+|---|---|---|
+| llama.cpp CPU | 0.8 s | 0.8 s |
+| LiteRT-LM CPU | 5.4 s | 3.1 s |
+| LiteRT-LM GPU (Mali-G57) | 2.9 s | 2.9 s (11 s with a clone) |
+
 ## Gson and ML Kit
 
 LiteRT-LM 0.19.1 pulls Gson 2.14.0, which added `JavaTimeTypeAdapters`. ML Kit's relocated Gson

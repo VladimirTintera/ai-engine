@@ -409,9 +409,12 @@ class LiteRtOnDeviceAi(
     override suspend fun countTokens(variant: ModelVariant, prompt: String): Int? =
         estimatedTokenCount(platform.modelText(prompt))
 
-    override fun generate(variant: ModelVariant, prompt: String): Flow<Generated> = flow {
+    override fun generate(variant: ModelVariant, prompt: String): Flow<Generated> = generate(variant, prompt, null)
+
+    /** Systémový prompt počítá runtime jednou a pak ho bere z paměti (`LlmEngine.conversation`). */
+    override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?): Flow<Generated> = flow {
         withEngine(variant.file()) { engine ->
-            val conversation = engine.conversation(SAMPLING)
+            val conversation = engine.conversation(SAMPLING, systemPrompt?.let(platform::modelText))
             var finished = false
             try {
                 val text = StringBuilder()
