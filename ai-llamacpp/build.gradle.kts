@@ -21,4 +21,6 @@ kotlin {
 dependencies {
     implementation(project(":ai-engine"))
     implementation(libs.kotlinx.coroutines.core)
+
+    testImplementation(libs.kotlin.test)
 }

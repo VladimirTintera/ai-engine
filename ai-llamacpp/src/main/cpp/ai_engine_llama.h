@@ -25,14 +25,17 @@ void ael_init(void);
 bool ael_has_gpu(void);
 
 /**
- * Načte model z [path] (UTF-8, ukončené nulou). [gpu] = všechny vrstvy na GPU; jinak se GPU
- * nepoužije vůbec. `NULL`, když se model načíst nepodařilo.
+ * Načte model z [path] (UTF-8, ukončené nulou). [n_threads] vláken generuje odpověď,
+ * [n_threads_batch] počítá prompt. [gpu] = všechny vrstvy na GPU; jinak se GPU nepoužije vůbec.
+ * `NULL`, když se model načíst nepodařilo.
  */
-ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, bool gpu);
+ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, int32_t n_threads_batch, bool gpu);
 
 /**
- * Začne odpověď na [prompt] ([length] bajtů UTF-8) v nové konverzaci: smaže paměť kontextu,
- * prompt zabalí do šablony modelu a spočítá. 0 = v pořádku, −1 dlouhý prompt, −2 dekódování selhalo.
+ * Začne odpověď na [prompt] ([length] bajtů UTF-8) v nové konverzaci: prompt zabalí do šablony
+ * modelu a spočítá. Z paměti kontextu převezme společný začátek s minulým promptem i odpovědí
+ * (prefix cache), zbytek paměti smaže — odpověď je stejná jako v prázdném kontextu, až na
+ * zaokrouhlení z jinak rozdělených dávek. 0 = v pořádku, −1 dlouhý prompt, −2 dekódování selhalo.
  */
 int32_t ael_start(ael_session *session, const char *prompt, size_t length,
                   int32_t top_k, float top_p, float temperature, int32_t max_tokens);

@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.flow
 /**
  * llama.cpp (modely GGUF) za rozhraním [LlmEngineFactory]. Jen text.
  * Týž kód na Androidu i desktopu; liší se jen původ nativní knihovny ([LlamaNative.loadLibrary])
- * a počet vláken ([threads]).
+ * a počet vláken ([CpuThreads]).
  *
  * Vytváří se reflexí podle jména ([eu.tintera.ai.engine.LLAMACPP_ENGINE_FACTORY]), proto
  * veřejný konstruktor bez parametrů.
@@ -39,20 +39,11 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         LlamaNative.ensureInitialized(File(config.cacheDir))
         val gpu = config.backend == LlmBackend.Gpu
         if (gpu && !LlamaNative.hasGpu()) throw IOException("llama.cpp has no GPU backend in this build")
-        val handle = LlamaNative.load(config.modelPath.encodeToByteArray(), config.maxNumTokens, threads(), gpu)
+        val threads = CpuThreads.forThisMachine(android)
+        val handle = LlamaNative.load(config.modelPath.encodeToByteArray(), config.maxNumTokens, threads.decode, threads.batch, gpu)
         if (handle == 0L) throw IOException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(handle)
     }
-
-    /**
-     * Vlákna na výpočet: polovina logických jader, nejméně 2. Telefon má velká a malá jádra
-     * a vlákno na malém jádře zdržuje ostatní; víc než 4 dává podle příkladu llama.cpp pro
-     * Android jen horší časy. Na desktopu je polovina zhruba počet fyzických jader (Intel a AMD
-     * mají dvě vlákna na jádro, Apple Silicon půlku úsporných jader), strop 8 drží výpočet
-     * pryč od úsporných jader velkých procesorů a nechá stroj použitelný.
-     */
-    private fun threads(): Int =
-        (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, if (android) 4 else 8)
 
     private val android = System.getProperty("java.vm.name") == "Dalvik"
 }
@@ -96,7 +87,9 @@ private class LlamaCppEngine(private val handle: Long) : LlmEngine {
 }
 
 /**
- * Jedna konverzace = nová paměť kontextu (`start` ji smaže). Aplikace generuje jedno po druhém
+ * Jedna konverzace = nový prompt v jednom kontextu. `start` z paměti kontextu převezme společný
+ * začátek s minulým promptem (prefix cache, typicky systémový prompt a starší tahy) a zbytek
+ * smaže, takže odpověď na sobě dřívější konverzace nezávisí. Aplikace generuje jedno po druhém
  * (zámek enginu), takže dvě konverzace nad jedním kontextem se nepotkají.
  */
 private class LlamaCppConversation(private val engine: LlamaCppEngine, private val sampling: LlmSampling) : LlmConversation {
@@ -220,9 +213,12 @@ internal object LlamaNative {
     @JvmStatic
     external fun hasGpu(): Boolean
 
-    /** [path] jako bajty UTF-8, viz hlavička `ai_engine_llama.cpp`; [gpu] = všechny vrstvy na GPU. */
+    /**
+     * [path] jako bajty UTF-8, viz hlavička `ai_engine_llama.cpp`; [threads] generují odpověď,
+     * [batchThreads] počítají prompt; [gpu] = všechny vrstvy na GPU.
+     */
     @JvmStatic
-    external fun load(path: ByteArray, contextTokens: Int, threads: Int, gpu: Boolean): Long
+    external fun load(path: ByteArray, contextTokens: Int, threads: Int, batchThreads: Int, gpu: Boolean): Long
 
     @JvmStatic
     external fun start(handle: Long, prompt: ByteArray, topK: Int, topP: Float, temperature: Float, maxTokens: Int): Int

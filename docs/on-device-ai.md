@@ -85,6 +85,25 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
 - CPU: `armv8.2-a+dotprod+fp16` on arm64; default ggml x86_64 set (AVX2/FMA/F16C/BMI2) on desktop.
   GPU only via Metal on Apple Silicon and iOS devices (not the simulator), shaders embedded in the
   library.
+- **Threads** (`CpuThreads`): generating a token is memory-bound and one slow core holds the others
+  back, the prompt is compute-bound and gains from every core, so they get different counts. On
+  Android generation runs on the faster cores (all but the slowest cluster, from
+  `cpuinfo_max_freq`, 2–4) and the prompt on all cores (up to 8); on desktop both get half of the
+  logical cores (2–8); on iOS both get cores minus two (2–4). Measured on a Unisoc T765 (2× A76 +
+  6× A55): generation 25 / 20 t/s on 2 / 4 threads, prompt 74 / 108 t/s on 4 / 8 threads (Qwen3
+  0.6B). ggml waits for all threads at barriers, so an app that computes something else at the same
+  time (speech recognition) must keep cores free for the model; with all cores busy the prompt
+  stalls for tens of seconds.
+- **No flash attention on Android CPUs**: `AUTO` turns it on and on the T765 it halves generation
+  speed with ~600 tokens in context (Qwen3 0.6B 21 → 11 t/s). On x86_64 desktops it helps, on
+  Metal it is the GPU's business, so both stay `AUTO`.
+- **Prefix cache**: `ael_start` keeps the tokens the context already holds and decodes only what
+  differs from the previous prompt (and its answer), so a system prompt or earlier turns are not
+  computed again (Gemma 4 E2B on the T765: ~0.9 s instead of ~12 s for a 600-token system prompt).
+  Memory that cannot drop its tail (recurrent layers, e.g. Qwen3.5) or a sliding window that has
+  already forgotten positions it needs (SWA, Gemma) is cleared and the prompt computed in full —
+  the same check as `llama-server` (`llama_memory_seq_pos_min` against `n_swa`). Answers do not
+  depend on earlier conversations, apart from rounding in differently split batches.
 
 ## Gson and ML Kit
 

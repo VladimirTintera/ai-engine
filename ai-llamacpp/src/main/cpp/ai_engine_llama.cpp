@@ -58,6 +58,11 @@ struct ael_session {
     std::unique_ptr<ChatTemplate> chatTemplate;
     llama_context *ctx = nullptr;
     llama_sampler *sampler = nullptr;
+    /**
+     * Tokeny, které jsou teď v paměti kontextu (prompt i vygenerované), v pořadí pozic. Další
+     * `ael_start` z nich převezme společný začátek a spočítá jen zbytek (prefix cache).
+     */
+    std::vector<llama_token> cached;
     int32_t generated = 0;
     int32_t maxTokens = 0;
     bool finished = true;
@@ -186,6 +191,36 @@ std::string applyTemplate(const ael_session *session, const std::string &prompt)
     return prompt;
 }
 
+/**
+ * Kolik tokenů z paměti kontextu jde převzít pro [tokens]: společný začátek s tím, co v ní je,
+ * a z paměti smaže zbytek. Aspoň jeden token se vždycky spočítá znovu — jinak by nebyly logity
+ * pro první token odpovědi. 0 = paměť je prázdná a počítá se celý prompt.
+ *
+ * Paměť, která konec smazat neumí (rekurentní vrstvy, např. Qwen3.5), nebo posuvné okno (SWA,
+ * Gemma), které už zapomnělo pozice potřebné pro pokračování, se smaže celá. Stejnou kontrolu
+ * dělá `llama-server` (`llama_memory_seq_pos_min` proti `n_swa`).
+ */
+size_t reuseCachedPrefix(ael_session *session, const std::vector<llama_token> &tokens) {
+    llama_memory_t memory = llama_get_memory(session->ctx);
+    const auto &cached = session->cached;
+    size_t keep = 0;
+    while (keep < cached.size() && keep < tokens.size() && cached[keep] == tokens[keep]) keep++;
+    if (keep >= tokens.size()) keep = tokens.empty() ? 0 : tokens.size() - 1;
+
+    if (keep > 0 && llama_memory_seq_rm(memory, 0, static_cast<llama_pos>(keep), -1)) {
+        const llama_pos posMin = llama_memory_seq_pos_min(memory, 0);
+        const int32_t swa = std::max(1, llama_model_n_swa(session->model));
+        const llama_pos needed = std::max(0, static_cast<int32_t>(keep) - swa);
+        if (posMin >= 0 && posMin <= needed) {
+            session->cached.resize(keep);
+            return keep;
+        }
+    }
+    llama_memory_clear(memory, true);
+    session->cached.clear();
+    return 0;
+}
+
 }  // namespace
 
 extern "C" {
@@ -203,7 +238,7 @@ bool ael_has_gpu(void) {
     return false;
 }
 
-ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, bool gpu) {
+ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t nThreadsBatch, bool gpu) {
     llama_model_params modelParams = llama_model_default_params();
     // Výchozí je „všechny vrstvy na GPU, je-li nějaké"; na CPU se GPU musí vypnout výslovně, jinak
     // by model na Macu šel na Metal i tehdy, když ho aplikace po selhání GPU chce na CPU.
@@ -219,10 +254,19 @@ ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, bool gpu
     ctxParams.n_ctx = static_cast<uint32_t>(nCtx);
     ctxParams.n_batch = kBatchSize;
     ctxParams.n_ubatch = kBatchSize;
+    // Generování (po jednom tokenu) a prompt (dávky) chtějí jiný počet vláken: generování stojí
+    // na propustnosti paměti a vlákno na malém jádře ho brzdí, prompt je výpočet a bere všechna.
     ctxParams.n_threads = nThreads;
-    ctxParams.n_threads_batch = nThreads;
+    ctxParams.n_threads_batch = nThreadsBatch;
     ctxParams.offload_kqv = gpu;
     ctxParams.op_offload = gpu;
+#ifdef __ANDROID__
+    // Flash attention na CPU telefonu zpomaluje generování s délkou kontextu: na Unisoc T765
+    // (A76 + A55) při 600 tokenech v kontextu až na polovinu (Qwen3 0.6B 21 → 11 t/s, Gemma 4
+    // E2B na dvou vláknech 4,4 → 2,1 t/s). AUTO ji na CPU zapne. Na x86 desktopu pomáhá, tam
+    // zůstává AUTO; na GPU (Metal) taky.
+    if (!gpu) ctxParams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+#endif
     llama_context *ctx = llama_init_from_model(model, ctxParams);
     if (ctx == nullptr) {
         llama_model_free(model);
@@ -252,10 +296,19 @@ int32_t ael_start(ael_session *session, const char *promptBytes, size_t length,
         return -1;
     }
 
-    llama_memory_clear(llama_get_memory(session->ctx), true);
-    for (size_t i = 0; i < tokens.size(); i += kBatchSize) {
+    // Prefix cache: společný začátek s minulým promptem (typicky systémový prompt a starší tahy
+    // konverzace) se nepočítá znovu. Na telefonu je to rozdíl desítek sekund u dlouhého promptu.
+    const size_t reused = reuseCachedPrefix(session, tokens);
+    for (size_t i = reused; i < tokens.size(); i += kBatchSize) {
         const auto count = static_cast<int32_t>(std::min(tokens.size() - i, static_cast<size_t>(kBatchSize)));
-        if (llama_decode(session->ctx, llama_batch_get_one(tokens.data() + i, count)) != 0) return -2;
+        if (llama_decode(session->ctx, llama_batch_get_one(tokens.data() + i, count)) != 0) {
+            // Paměť může mít půlku dávky; příště se začne načisto.
+            llama_memory_clear(llama_get_memory(session->ctx), true);
+            session->cached.clear();
+            return -2;
+        }
+        session->cached.insert(session->cached.end(), tokens.begin() + static_cast<std::ptrdiff_t>(i),
+                               tokens.begin() + static_cast<std::ptrdiff_t>(i + static_cast<size_t>(count)));
     }
 
     if (session->sampler != nullptr) llama_sampler_free(session->sampler);
@@ -294,6 +347,10 @@ int32_t ael_next(ael_session *session, const char **out) {
     if (llama_decode(session->ctx, llama_batch_get_one(&token, 1)) != 0) {
         LOGE("Decoding a generated token failed");
         session->finished = true;
+        llama_memory_clear(llama_get_memory(session->ctx), true);
+        session->cached.clear();
+    } else {
+        session->cached.push_back(token);
     }
 
     const size_t complete = completeUtf8Prefix(session->pending);

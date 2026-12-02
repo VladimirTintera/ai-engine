@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -78,6 +79,34 @@ class LlamaCppDesktopTest {
         }
         assertTrue(pieces.isNotEmpty())
         // Záměrně bez engine.close().
+    }
+
+    /**
+     * Prefix cache (`ael_start` převezme společný začátek s minulým promptem): odpověď nesmí
+     * záviset na tom, co se v kontextu počítalo předtím. Greedy (top-k 1), takže stejný prompt
+     * dává stejnou odpověď — i po jiném promptu se stejným začátkem a s jinou délkou odpovědi.
+     */
+    @Test
+    fun cachedPrefixGivesTheSameAnswers() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        val system = "Jsi stručný asistent. Odpovídej česky jedním slovem. ".repeat(20)
+        LlamaCppEngineFactory().open(config(model)).use { engine ->
+            val greedy = LlmSampling(topK = 1, topP = 1.0, temperature = 0.0)
+            fun ask(question: String, tokens: Int): Pair<String, Long> {
+                val started = System.nanoTime()
+                val answer = runBlocking {
+                    engine.conversation(greedy).send(listOf(LlmContent.Text(system + question)), maxOutputTokens = tokens).toList()
+                }.joinToString("")
+                return answer to (System.nanoTime() - started) / 1_000_000
+            }
+            val (first, cold) = ask("Jaké je hlavní město Česka?", 8)
+            val (other, _) = ask("Jakou barvu má tráva?", 3)
+            val (again, warm) = ask("Jaké je hlavní město Česka?", 8)
+            println("Prefix cache: první $cold ms, znovu $warm ms; „$first“, „$other“, „$again“")
+            assertEquals(first, again)
+            assertTrue(other.isNotBlank())
+        }
     }
 
     @Test
