@@ -67,6 +67,19 @@ interface OnDeviceAi {
     fun generate(variant: ModelVariant, prompt: String): Flow<Generated>
 
     /**
+     * Jako [generate], s pokyny [systemPrompt], které zůstávají stejné napříč dotazy (role,
+     * katalog povelů, formát odpovědi), a proměnlivou částí [prompt]. `null` = [generate].
+     *
+     * Model ho vidí jako začátek promptu. Stažený model si jeho výpočet pamatuje a u dalšího dotazu
+     * se stejným [systemPrompt] ho nepočítá znovu: llama.cpp vždy (prefix cache), LiteRT-LM na
+     * CPU (klon spočítané konverzace; na GPU je klon dražší než nový výpočet). U dlouhého
+     * systémového promptu a krátkého dotazu je to rozdíl sekund. Výchozí implementace ho jen vloží
+     * před [prompt]; do limitu vstupu se počítají oba.
+     */
+    fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?): Flow<Generated> =
+        generate(variant, if (systemPrompt == null) prompt else "$systemPrompt\n\n$prompt")
+
+    /**
      * Umí model vrátit odpověď rovnou jako typ ([generateStructured]), ne jako text? Jen
      * PŘIPRAVENÝ Gemini Nano, jehož AICore strukturovaný výstup hlásí; stahované modely ho
      * nemají. Kdo dostane `false`, pokračuje textem a vlastním parserem.

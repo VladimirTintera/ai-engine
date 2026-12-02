@@ -46,6 +46,9 @@ class RoutingOnDeviceAi(
     override fun generate(variant: ModelVariant, prompt: String): Flow<Generated> =
         route(variant) { generate(it, prompt) }
 
+    override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?): Flow<Generated> =
+        route(variant) { generate(it, prompt, systemPrompt) }
+
     override suspend fun supportsStructuredOutput(variant: ModelVariant): Boolean =
         route(variant) { supportsStructuredOutput(it) }
 

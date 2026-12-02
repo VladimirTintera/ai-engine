@@ -45,6 +45,48 @@ interface LlmEngine : AutoCloseable {
 
     /** Nová konverzace bez historie; jedna na dotaz. */
     fun conversation(sampling: LlmSampling): LlmConversation
+
+    /**
+     * Nová konverzace se systémovým promptem [systemPrompt]: pokyny, které zůstávají stejné napříč
+     * dotazy (role, katalog povelů, formát odpovědi). `null` = jako [conversation] bez něj.
+     *
+     * Runtime si smí jeho výpočet pamatovat a u dalších konverzací se stejným [systemPrompt] ho
+     * nepočítat znovu. Výchozí implementace ho jen vloží před text první zprávy; to stačí runtime,
+     * který si společný začátek promptu najde sám (llama.cpp, prefix cache v `ael_start`).
+     * LiteRT-LM ho spočítá jednou do základní konverzace a pro každý dotaz ji naklonuje.
+     */
+    fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
+        if (systemPrompt == null) conversation(sampling) else SystemPromptConversation(conversation(sampling), systemPrompt)
+}
+
+/**
+ * Konverzace, která [systemPrompt] vloží před text první zprávy (oddělený prázdným řádkem). Další
+ * zprávy jdou beze změny — systémový prompt už v historii konverzace je.
+ */
+private class SystemPromptConversation(
+    private val delegate: LlmConversation,
+    private val systemPrompt: String,
+) : LlmConversation {
+
+    private var sent = false
+
+    override fun send(content: List<LlmContent>, maxOutputTokens: Int?): Flow<String> {
+        if (sent) return delegate.send(content, maxOutputTokens)
+        sent = true
+        val firstText = content.indexOfFirst { it is LlmContent.Text }
+        val withSystem = if (firstText < 0) {
+            listOf(LlmContent.Text(systemPrompt)) + content
+        } else {
+            content.mapIndexed { i, part ->
+                if (i == firstText) LlmContent.Text("$systemPrompt\n\n${(part as LlmContent.Text).text}") else part
+            }
+        }
+        return delegate.send(withSystem, maxOutputTokens)
+    }
+
+    override fun cancel() = delegate.cancel()
+
+    override fun close() = delegate.close()
 }
 
 data class LlmSampling(val topK: Int, val topP: Double, val temperature: Double)

@@ -48,6 +48,8 @@ data class AnswerMetrics(
     val chars: Int,
     val chunks: Long?,
     val promptTokens: Int,
+    /** Odhad tokenů systémového promptu; 0 = bez něj. */
+    val systemTokens: Int = 0,
     val tokenLimit: Int,
 ) {
     val charsPerSecond: Double? get() = if (generationMs > 0) chars * 1000.0 / generationMs else null
@@ -72,8 +74,19 @@ class ChatSession(
     private val _generating = MutableStateFlow(false)
     val generating: StateFlow<Boolean> = _generating.asStateFlow()
 
+    /**
+     * Systémový prompt pro další zprávy (prázdný = bez něj). Jde do `generate` zvlášť, takže ho
+     * stažený model spočítá jednou a u dalších zpráv bere z paměti.
+     */
+    private val _systemPrompt = MutableStateFlow("")
+    val systemPrompt: StateFlow<String> = _systemPrompt.asStateFlow()
+
     private var job: Job? = null
     private var nextId = 0L
+
+    fun setSystemPrompt(text: String) {
+        _systemPrompt.value = text
+    }
 
     fun send(text: String) {
         val message = text.trim()
@@ -98,9 +111,10 @@ class ChatSession(
 
     private suspend fun generate(answerId: Long, history: List<Turn>, message: String) {
         val limit = runCatching { ai.info(variant)?.tokenLimit }.getOrNull() ?: FALLBACK_TOKEN_LIMIT
-        val fitted = ConversationPrompt.fit(history, message, limit) { prompt ->
-            runCatching { ai.countTokens(variant, prompt) }.getOrNull() ?: estimatedTokenCount(prompt)
-        }
+        suspend fun count(text: String) = runCatching { ai.countTokens(variant, text) }.getOrNull() ?: estimatedTokenCount(text)
+        val system = _systemPrompt.value.trim().ifEmpty { null }
+        val systemTokens = system?.let { count(it) } ?: 0
+        val fitted = ConversationPrompt.fit(history, message, limit - systemTokens) { prompt -> count(prompt) }
         if (fitted == null) {
             edit(answerId) {
                 it.copy(streaming = false, error = "The message is too long for this model (limit $limit tokens).")
@@ -131,12 +145,13 @@ class ChatSession(
                 chars = text.length,
                 chunks = chunks,
                 promptTokens = fitted.tokens,
+                systemTokens = systemTokens,
                 tokenLimit = limit,
             )
         }
 
         try {
-            ai.generate(variant, fitted.prompt).collect { generated ->
+            ai.generate(variant, fitted.prompt, system).collect { generated ->
                 val now = TimeSource.Monotonic.markNow()
                 if (firstAt == null && generated.text.isNotEmpty()) firstAt = now
                 lastAt = now
