@@ -23,6 +23,7 @@ import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
@@ -118,6 +119,9 @@ private class LlamaCppConversation(
             }
         }.encodeToByteArray()
         val system = systemPrompt?.encodeToByteArray()
+        // cinterop dává ke `const char *` dvě přetížení: všechny parametry `String?`, nebo všechny
+        // `CValuesRef<ByteVar>?`. Prompty jdou jako bajty s délkou, takže i gramatika jako bajty
+        // (`cstr`) — smíchané typy žádnému přetížení nesedí.
         val started = ael_start(
             session,
             system?.toCValues(),
@@ -128,7 +132,7 @@ private class LlamaCppConversation(
             sampling.topP.toFloat(),
             sampling.temperature.toFloat(),
             maxOutputTokens ?: Int.MAX_VALUE,
-            sampling.grammar,
+            sampling.grammar?.cstr,
         )
         if (started == INVALID_GRAMMAR) throw IllegalArgumentException("llama.cpp could not parse the grammar")
         if (started != 0) throw IllegalStateException("llama.cpp could not start the reply (code $started)")
