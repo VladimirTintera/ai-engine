@@ -54,7 +54,10 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         LlamaBackend.ensureInitialized()
         val gpu = config.backend == LlmBackend.Gpu
         if (gpu && !ael_has_gpu()) throw IllegalStateException("llama.cpp has no GPU backend in this build")
-        val session = ael_load(config.modelPath, config.maxNumTokens, threads(), gpu)
+        // Generování i prompt stejným počtem vláken: na iPhonu to změřené není (na Androidu se
+        // liší, viz `CpuThreads` v :ai-llamacpp).
+        val threads = threads()
+        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu)
             ?: throw IllegalStateException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(session)
     }

@@ -38,9 +38,10 @@ Java_eu_tintera_ai_llamacpp_LlamaNative_hasGpu(JNIEnv *, jclass) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_eu_tintera_ai_llamacpp_LlamaNative_load(JNIEnv *env, jclass, jbyteArray jpath, jint nCtx, jint nThreads, jboolean gpu) {
+Java_eu_tintera_ai_llamacpp_LlamaNative_load(JNIEnv *env, jclass, jbyteArray jpath, jint nCtx, jint nThreads,
+                                             jint nThreadsBatch, jboolean gpu) {
     const std::string path = bytes(env, jpath);
-    return reinterpret_cast<jlong>(ael_load(path.c_str(), nCtx, nThreads, gpu == JNI_TRUE));
+    return reinterpret_cast<jlong>(ael_load(path.c_str(), nCtx, nThreads, nThreadsBatch, gpu == JNI_TRUE));
 }
 
 /** Viz `ael_start`: 0 = v pořádku, záporné číslo = chyba. */
