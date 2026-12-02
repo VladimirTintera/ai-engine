@@ -30,6 +30,12 @@ enum class LlmBackend { Gpu, Cpu }
  * @property vision engine bude umět jeden obrázek ke zprávě (popis fotky).
  * @property maxNumTokens velikost KV keše, tedy vstup a výstup DOHROMADY.
  * @property cacheDir kam smí runtime uložit model přeložený pro procesor; systém ho smí uklidit.
+ * @property cpuCores jádra procesoru (čísla jako v `/sys/devices/system/cpu/cpuN`), na kterých smí
+ *   počítat výpočet na CPU; `null` = kdekoli, jak rozhodne systém. Pro aplikaci, která vedle modelu
+ *   souběžně počítá něco dalšího (rozpoznávání řeči): bez rozdělení jader čeká pool vláken modelu
+ *   na bariérách na vlákna, která drží cizí výpočet, a rozhodnutí se z vteřiny protáhne na desítky
+ *   sekund. Je to optimalizace, ne podmínka správnosti — runtime, který vlákna připnout neumí
+ *   (LiteRT-LM, llama.cpp mimo Linux a Android), ji přejde. Počet vláken se odvodí z těchhle jader.
  */
 class LlmEngineConfig(
     val modelPath: String,
@@ -38,6 +44,7 @@ class LlmEngineConfig(
     val vision: Boolean,
     val maxNumTokens: Int,
     val cacheDir: String,
+    val cpuCores: Set<Int>? = null,
 )
 
 /** Načtený model. Drží gigabajty paměti, dokud se nezavře. */
@@ -51,9 +58,12 @@ interface LlmEngine : AutoCloseable {
      * dotazy (role, katalog povelů, formát odpovědi). `null` = jako [conversation] bez něj.
      *
      * Runtime si smí jeho výpočet pamatovat a u dalších konverzací se stejným [systemPrompt] ho
-     * nepočítat znovu. Výchozí implementace ho jen vloží před text první zprávy; to stačí runtime,
-     * který si společný začátek promptu najde sám (llama.cpp, prefix cache v `ael_start`).
-     * LiteRT-LM ho spočítá jednou do základní konverzace a pro každý dotaz ji naklonuje.
+     * nepočítat znovu. Výchozí implementace ho jen vloží před text první zprávy. Runtime, který
+     * šablonu modelu skládá sám, ho má dát do systémového tahu: model pokyn ve zprávě uživatele
+     * bere slaběji (Gemma 4 E2B na povelech spouštěla akci u 22 % vět, které povel nebyly, místo
+     * 0,4 %). llama.cpp ho tak vykreslí a společný začátek najde prefix cache v `ael_start`;
+     * LiteRT-LM ho dá do `systemInstruction`, spočítá jednou do základní konverzace a pro každý
+     * dotaz ji naklonuje.
      */
     fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
         if (systemPrompt == null) conversation(sampling) else SystemPromptConversation(conversation(sampling), systemPrompt)
@@ -89,7 +99,18 @@ private class SystemPromptConversation(
     override fun close() = delegate.close()
 }
 
-data class LlmSampling(val topK: Int, val topP: Double, val temperature: Double)
+/**
+ * Jak model vybírá tokeny odpovědi.
+ *
+ * @property grammar gramatika GBNF (formát llama.cpp, kořenové pravidlo `root`), do které se
+ *   odpověď musí vejít — model pak smí napsat jen to, co gramatika povolí, a skončí, jakmile je
+ *   odpověď celá. Pro odpovědi s pevným tvarem (výběr povelu, ano/ne), kde by volný text bylo
+ *   potřeba dál parsovat a hlídat. `null` = volný text. Runtime, který odpověď omezit neumí
+ *   (LiteRT-LM), takovou konverzaci odmítne ([UnsupportedOperationException]) — tiše ji pustit
+ *   bez gramatiky by vrátilo text, se kterým volající nepočítá. Neplatná gramatika selže až při
+ *   [LlmConversation.send] ([IllegalArgumentException]).
+ */
+data class LlmSampling(val topK: Int, val topP: Double, val temperature: Double, val grammar: String? = null)
 
 interface LlmConversation : AutoCloseable {
 

@@ -10,9 +10,15 @@
 // Volá ho JNI most (`ai_engine_llama_jni.cpp`, Android a desktop) i Kotlin/Native na iOS
 // (:ai-llamacpp-ios, cinterop). Liší se jen logování.
 
+// `sched_setaffinity` a `cpu_set_t` jsou v glibc i bionic jen s _GNU_SOURCE; musí být před hlavičkami.
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include "ai_engine_llama.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <memory>
 #include <string>
@@ -25,6 +31,13 @@
 #include "jinja/value.h"
 #include "json.h"
 #include "llama.h"
+
+#if defined(__linux__)
+#include <sched.h>
+
+#include <cerrno>
+#include <cstring>
+#endif
 
 #define LOG_TAG "AiEngineLlama"
 
@@ -57,7 +70,19 @@ struct ael_session {
     /** `nullptr`, když model šablonu nemá nebo ji engine Jinja nepřečetl. */
     std::unique_ptr<ChatTemplate> chatTemplate;
     llama_context *ctx = nullptr;
+    /** Řetěz samplerů bez gramatiky (top-k, top-p, teplota, výběr). */
     llama_sampler *sampler = nullptr;
+    /** Gramatika odpovědi, `nullptr` = volný text; mimo řetěz, viz `sampleToken`. */
+    llama_sampler *grammar = nullptr;
+    /** Kandidáti přes celý slovník pro výběr tokenu s gramatikou; buffer se nepřiděluje znovu. */
+    std::vector<llama_token_data> candidates;
+#if defined(__linux__)
+    /** Jádra, na kterých smí výpočet běžet; platí jen s [pinned]. */
+    cpu_set_t cpus{};
+    bool pinned = false;
+    /** Systém masku jednou odmítl; dál se nezkouší a nehlásí. */
+    bool pinFailed = false;
+#endif
     /**
      * Tokeny, které jsou teď v paměti kontextu (prompt i vygenerované), v pořadí pozic. Další
      * `ael_start` z nich převezme společný začátek a spočítá jen zbytek (prefix cache).
@@ -88,6 +113,46 @@ void logCallback(ggml_log_level level, const char *text, void *) {
     if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) std::fputs(text, stderr);
 #endif
 }
+
+/**
+ * Po dobu svého života drží vlákno volajícího na jádrech ze `session->cpus` a pak mu vrátí
+ * původní masku. To stačí na celý výpočet: ggml (bez OpenMP a bez připojeného poolu vláken) si
+ * pracovní vlákna zakládá při každém výpočtu grafu znovu a nové vlákno masku zdědí od toho, kdo
+ * ho založil. Pool s vlastní maskou (`ggml_threadpool_new`) by naopak natrvalo připnul vlákno,
+ * které ho založí nebo probudí — tady vlákno z poolu korutin, na kterém běží i jiná práce aplikace.
+ */
+class PinnedThread {
+public:
+    explicit PinnedThread(ael_session *session) {
+#if defined(__linux__)
+        if (!session->pinned || session->pinFailed) return;
+        if (sched_getaffinity(0, sizeof(previous_), &previous_) != 0) return;
+        if (sched_setaffinity(0, sizeof(session->cpus), &session->cpus) != 0) {
+            LOGW("CPU affinity rejected (%s), computing without it", std::strerror(errno));
+            session->pinFailed = true;
+            return;
+        }
+        restore_ = true;
+#else
+        (void) session;
+#endif
+    }
+
+    ~PinnedThread() {
+#if defined(__linux__)
+        if (restore_) sched_setaffinity(0, sizeof(previous_), &previous_);
+#endif
+    }
+
+    PinnedThread(const PinnedThread &) = delete;
+    PinnedThread &operator=(const PinnedThread &) = delete;
+
+private:
+#if defined(__linux__)
+    cpu_set_t previous_{};
+    bool restore_ = false;
+#endif
+};
 
 /** Délka nejdelšího začátku [text], který končí celým znakem UTF-8. */
 size_t completeUtf8Prefix(const std::string &text) {
@@ -131,18 +196,21 @@ std::unique_ptr<ChatTemplate> parseTemplate(const char *source) {
 }
 
 /**
- * Prompt jako jedna zpráva uživatele ve šabloně modelu, s výzvou k odpovědi a vypnutým
- * přemýšlením (`enable_thinking=false`, jak slibuje `LlmConversation`). `false`, když šablona
- * za běhu selhala.
+ * Systémový prompt [system] (prázdný = žádný) a zpráva uživatele [prompt] ve šabloně modelu,
+ * s výzvou k odpovědi a vypnutým přemýšlením (`enable_thinking=false`, jak slibuje
+ * `LlmConversation`). `false`, když šablona za běhu selhala.
  */
-bool renderTemplate(const ChatTemplate &tmpl, const llama_vocab *vocab, const std::string &prompt,
-                    std::string &out) {
+bool renderTemplate(const ChatTemplate &tmpl, const llama_vocab *vocab, const std::string &system,
+                    const std::string &prompt, std::string &out) {
     try {
-        const common_json content = tmpl.typedContent
-            ? common_json::array({common_json{{"type", "text"}, {"text", prompt}}})
-            : common_json(prompt);
+        const auto content = [&](const std::string &text) {
+            return tmpl.typedContent ? common_json::array({common_json{{"type", "text"}, {"text", text}}}) : common_json(text);
+        };
+        common_json messages = common_json::array();
+        if (!system.empty()) messages.push_back(common_json{{"role", "system"}, {"content", content(system)}});
+        messages.push_back(common_json{{"role", "user"}, {"content", content(prompt)}});
         const common_json inputs{
-            {"messages", common_json::array({common_json{{"role", "user"}, {"content", content}}})},
+            {"messages", messages},
             {"add_generation_prompt", true},
             {"enable_thinking", false},
         };
@@ -153,7 +221,7 @@ bool renderTemplate(const ChatTemplate &tmpl, const llama_vocab *vocab, const st
         jinja::runtime runtime(ctx);
         out = jinja::runtime::gather_string_parts(runtime.execute(tmpl.program))->as_string().str();
     } catch (const std::exception &e) {
-        LOGW("Chat template failed (%s), using the built-in one", e.what());
+        LOGW("Chat template failed (%s)", e.what());
         return false;
     }
     // Šablona obvykle začíná `bos_token` a `llama_tokenize` ho přidá znovu — model by dostal dva.
@@ -167,28 +235,40 @@ bool renderTemplate(const ChatTemplate &tmpl, const llama_vocab *vocab, const st
 /**
  * Prompt v šabloně modelu: šablonou z GGUF přes Jinja, a když to nejde, vestavěnou šablonou
  * llama.cpp; neznámou vestavěnou nahradí ChatML, které používá většina modelů.
+ *
+ * Systémový prompt jde jako systémový tah, ne jako text na začátku zprávy uživatele: Gemma 4 E2B
+ * s pokynem ve zprávě spouštěla povel u 22 % vět, které povel nebyly, se systémovým tahem u 0,4 %.
+ * Šablona, která systémovou roli nezná (vyhodí výjimku), ho dostane na začátku zprávy uživatele.
  */
-std::string applyTemplate(const ael_session *session, const std::string &prompt) {
+std::string applyTemplate(const ael_session *session, const std::string &system, const std::string &prompt) {
     const llama_model *model = session->model;
     if (session->chatTemplate != nullptr) {
         std::string rendered;
-        if (renderTemplate(*session->chatTemplate, llama_model_get_vocab(model), prompt, rendered)) return rendered;
+        const llama_vocab *vocab = llama_model_get_vocab(model);
+        if (renderTemplate(*session->chatTemplate, vocab, system, prompt, rendered)) return rendered;
+        if (!system.empty() && renderTemplate(*session->chatTemplate, vocab, {}, system + "\n\n" + prompt, rendered)) {
+            LOGW("Chat template without the system role, system prompt goes into the user message");
+            return rendered;
+        }
+        LOGW("Chat template failed, using the built-in one");
     }
-    llama_chat_message message{"user", prompt.c_str()};
+    std::vector<llama_chat_message> messages;
+    if (!system.empty()) messages.push_back({"system", system.c_str()});
+    messages.push_back({"user", prompt.c_str()});
     const char *tmpl = llama_model_chat_template(model, nullptr);
-    std::vector<char> buffer(prompt.size() * 2 + 512);
+    std::vector<char> buffer((system.size() + prompt.size()) * 2 + 512);
     for (const char *candidate : {tmpl, "chatml"}) {
         if (candidate == nullptr) continue;
-        int32_t length = llama_chat_apply_template(candidate, &message, 1, true, buffer.data(),
+        int32_t length = llama_chat_apply_template(candidate, messages.data(), messages.size(), true, buffer.data(),
                                                    static_cast<int32_t>(buffer.size()));
         if (length > static_cast<int32_t>(buffer.size())) {
             buffer.resize(static_cast<size_t>(length));
-            length = llama_chat_apply_template(candidate, &message, 1, true, buffer.data(), length);
+            length = llama_chat_apply_template(candidate, messages.data(), messages.size(), true, buffer.data(), length);
         }
         if (length >= 0) return {buffer.data(), static_cast<size_t>(length)};
         LOGW("Chat template not supported, trying ChatML");
     }
-    return prompt;
+    return system.empty() ? prompt : system + "\n\n" + prompt;
 }
 
 /**
@@ -221,6 +301,43 @@ size_t reuseCachedPrefix(ael_session *session, const std::vector<llama_token> &t
     return 0;
 }
 
+/**
+ * Další token odpovědi. S gramatikou jako `llama-server` (`common_sampler_sample`): token vybere
+ * řetěz bez gramatiky a gramatika ověří jen jeho; celý slovník projde gramatikou, teprve když
+ * vybraný token nepovolí, a vybírá se znovu. Gramatika přes celý slovník (Gemma 4: 262 tisíc
+ * tokenů) stojí na malých jádrech telefonu desítky milisekund na každý token, a model, kterému
+ * gramatika i systémový prompt říkají totéž, vybere povolený token skoro vždycky.
+ */
+llama_token sampleToken(ael_session *session) {
+    if (session->grammar == nullptr) return llama_sampler_sample(session->sampler, session->ctx, -1);
+
+    const float *logits = llama_get_logits_ith(session->ctx, -1);
+    const int32_t vocabSize = llama_vocab_n_tokens(llama_model_get_vocab(session->model));
+    auto &candidates = session->candidates;
+    const auto fill = [&]() {
+        candidates.resize(static_cast<size_t>(vocabSize));
+        for (int32_t i = 0; i < vocabSize; i++) candidates[static_cast<size_t>(i)] = {i, logits[i], 0.0f};
+        return llama_token_data_array{candidates.data(), candidates.size(), -1, false};
+    };
+
+    llama_token_data_array all = fill();
+    llama_sampler_apply(session->sampler, &all);
+    llama_token token = all.data[all.selected].id;
+
+    llama_token_data single{token, 1.0f, 0.0f};
+    llama_token_data_array one{&single, 1, -1, false};
+    llama_sampler_apply(session->grammar, &one);
+    if (one.data[0].logit == -INFINITY) {
+        all = fill();
+        llama_sampler_apply(session->grammar, &all);
+        llama_sampler_apply(session->sampler, &all);
+        token = all.data[all.selected].id;
+    }
+    llama_sampler_accept(session->grammar, token);
+    llama_sampler_accept(session->sampler, token);
+    return token;
+}
+
 }  // namespace
 
 extern "C" {
@@ -238,7 +355,8 @@ bool ael_has_gpu(void) {
     return false;
 }
 
-ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t nThreadsBatch, bool gpu) {
+ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t nThreadsBatch, bool gpu,
+                      const int32_t *cpus, int32_t nCpus) {
     llama_model_params modelParams = llama_model_default_params();
     // Výchozí je „všechny vrstvy na GPU, je-li nějaké"; na CPU se GPU musí vypnout výslovně, jinak
     // by model na Macu šel na Metal i tehdy, když ho aplikace po selhání GPU chce na CPU.
@@ -276,13 +394,39 @@ ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t 
     session->model = model;
     session->ctx = ctx;
     session->chatTemplate = parseTemplate(llama_model_chat_template(model, nullptr));
+#if defined(__linux__)
+    CPU_ZERO(&session->cpus);
+    for (int32_t i = 0; cpus != nullptr && i < nCpus; i++) {
+        if (cpus[i] >= 0 && cpus[i] < CPU_SETSIZE) {
+            CPU_SET(cpus[i], &session->cpus);
+            session->pinned = true;
+        }
+    }
+#else
+    (void) cpus;
+    (void) nCpus;
+#endif
     return session;
 }
 
-int32_t ael_start(ael_session *session, const char *promptBytes, size_t length,
-                  int32_t topK, float topP, float temperature, int32_t maxTokens) {
+int32_t ael_start(ael_session *session, const char *systemBytes, size_t systemLength, const char *promptBytes,
+                  size_t length, int32_t topK, float topP, float temperature, int32_t maxTokens, const char *grammar) {
+    const PinnedThread pinned(session);
     const llama_vocab *vocab = llama_model_get_vocab(session->model);
-    const std::string prompt = applyTemplate(session, std::string(promptBytes, length));
+
+    // Gramatika dřív než výpočet promptu: neplatná má selhat hned, ne po sekundách počítání.
+    // Session ji převezme až konec funkce; kdo skončí dřív, ji uvolní tímhle.
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> grammarSampler(nullptr, llama_sampler_free);
+    if (grammar != nullptr) {
+        grammarSampler.reset(llama_sampler_init_grammar(vocab, grammar, "root"));
+        if (grammarSampler == nullptr) {
+            LOGE("Grammar could not be parsed");
+            return -3;
+        }
+    }
+
+    const std::string system = systemBytes != nullptr ? std::string(systemBytes, systemLength) : std::string();
+    const std::string prompt = applyTemplate(session, system, std::string(promptBytes, length));
 
     const int32_t needed = -llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
     std::vector<llama_token> tokens(static_cast<size_t>(std::max(needed, 0)));
@@ -313,6 +457,8 @@ int32_t ael_start(ael_session *session, const char *promptBytes, size_t length,
 
     if (session->sampler != nullptr) llama_sampler_free(session->sampler);
     session->sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (session->grammar != nullptr) llama_sampler_free(session->grammar);
+    session->grammar = grammarSampler.release();
     llama_sampler_chain_add(session->sampler, llama_sampler_init_top_k(topK));
     llama_sampler_chain_add(session->sampler, llama_sampler_init_top_p(topP, 1));
     llama_sampler_chain_add(session->sampler, llama_sampler_init_temp(temperature));
@@ -327,13 +473,14 @@ int32_t ael_start(ael_session *session, const char *promptBytes, size_t length,
 
 int32_t ael_next(ael_session *session, const char **out) {
     if (session->finished) return -1;
+    const PinnedThread pinned(session);
     const llama_vocab *vocab = llama_model_get_vocab(session->model);
 
     if (session->generated >= session->maxTokens) {
         session->finished = true;
         return -1;
     }
-    llama_token token = llama_sampler_sample(session->sampler, session->ctx, -1);
+    llama_token token = sampleToken(session);
     if (llama_vocab_is_eog(vocab, token)) {
         session->finished = true;
         return -1;
@@ -363,6 +510,7 @@ int32_t ael_next(ael_session *session, const char **out) {
 void ael_free(ael_session *session) {
     if (session == nullptr) return;
     if (session->sampler != nullptr) llama_sampler_free(session->sampler);
+    if (session->grammar != nullptr) llama_sampler_free(session->grammar);
     llama_free(session->ctx);
     llama_model_free(session->model);
     delete session;

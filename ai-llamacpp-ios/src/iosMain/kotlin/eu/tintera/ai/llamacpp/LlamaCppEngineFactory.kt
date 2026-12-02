@@ -57,7 +57,8 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         // Generování i prompt stejným počtem vláken: na iPhonu to změřené není (na Androidu se
         // liší, viz `CpuThreads` v :ai-llamacpp).
         val threads = threads()
-        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu)
+        // Jádra (`cpuCores`) iOS připnout nedovolí; jako na desktopu mimo Linux se přejdou.
+        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu, null, 0)
             ?: throw IllegalStateException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(session)
     }
@@ -83,7 +84,11 @@ private class LlamaCppEngine(private val session: CPointer<ael_session>) : LlmEn
 
     private val closed = AtomicBoolean(false)
 
-    override fun conversation(sampling: LlmSampling): LlmConversation = LlamaCppConversation(session, sampling)
+    override fun conversation(sampling: LlmSampling): LlmConversation = LlamaCppConversation(session, sampling, systemPrompt = null)
+
+    /** Systémový prompt jako systémový tah šablony, viz `LlamaCppEngine` v :ai-llamacpp. */
+    override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
+        LlamaCppConversation(session, sampling, systemPrompt)
 
     override fun close() {
         if (closed.compareAndSet(false, true)) ael_free(session)
@@ -92,12 +97,14 @@ private class LlamaCppEngine(private val session: CPointer<ael_session>) : LlmEn
 
 /**
  * Jedna konverzace = nová paměť kontextu (`ael_start` ji smaže). Aplikace generuje jedno po
- * druhém (zámek enginu), takže dvě konverzace nad jedním kontextem se nepotkají.
+ * druhém (zámek enginu), takže dvě konverzace nad jedním kontextem se nepotkají. Historii nedrží,
+ * takže [systemPrompt] jde s každou zprávou.
  */
 @OptIn(ExperimentalForeignApi::class)
 private class LlamaCppConversation(
     private val session: CPointer<ael_session>,
     private val sampling: LlmSampling,
+    private val systemPrompt: String?,
 ) : LlmConversation {
 
     @Volatile
@@ -110,15 +117,20 @@ private class LlamaCppConversation(
                 is LlmContent.Audio, is LlmContent.Image -> throw UnsupportedOperationException("llama.cpp runtime is text only")
             }
         }.encodeToByteArray()
+        val system = systemPrompt?.encodeToByteArray()
         val started = ael_start(
             session,
+            system?.toCValues(),
+            (system?.size ?: 0).convert(),
             prompt.toCValues(),
             prompt.size.convert(),
             sampling.topK,
             sampling.topP.toFloat(),
             sampling.temperature.toFloat(),
             maxOutputTokens ?: Int.MAX_VALUE,
+            sampling.grammar,
         )
+        if (started == INVALID_GRAMMAR) throw IllegalArgumentException("llama.cpp could not parse the grammar")
         if (started != 0) throw IllegalStateException("llama.cpp could not start the reply (code $started)")
         memScoped {
             val piece = alloc<CPointerVar<ByteVar>>()
@@ -137,3 +149,6 @@ private class LlamaCppConversation(
 
     override fun close() = Unit
 }
+
+/** `ael_start`: gramatiku nejde přečíst. */
+private const val INVALID_GRAMMAR = -3

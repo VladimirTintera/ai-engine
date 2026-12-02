@@ -79,11 +79,14 @@ private class LiteRtEngine(private val engine: Engine, private val cloneSystemPr
 
     private class BaseConversation(val systemPrompt: String, val sampling: LlmSampling, val conversation: Conversation)
 
-    override fun conversation(sampling: LlmSampling): LlmConversation =
-        LiteRtConversation(engine.createConversation(config(sampling, systemPrompt = null, prefill = false)))
+    override fun conversation(sampling: LlmSampling): LlmConversation {
+        requireNoGrammar(sampling)
+        return LiteRtConversation(engine.createConversation(config(sampling, systemPrompt = null, prefill = false)))
+    }
 
     override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation {
         if (systemPrompt == null) return conversation(sampling)
+        requireNoGrammar(sampling)
         if (cloneSystemPrompt) synchronized(lock) {
             if (!cloneFailed) {
                 try {
@@ -104,6 +107,14 @@ private class LiteRtEngine(private val engine: Engine, private val cloneSystemPr
             }
         }
         return LiteRtConversation(engine.createConversation(config(sampling, systemPrompt, prefill = false)))
+    }
+
+    /**
+     * Gramatiku (`LlmSampling.grammar`) Kotlin API LiteRT-LM 0.19 nemá. Bez ní by odpověď byla volný
+     * text, se kterým volající nepočítá, proto selhání místo tichého přechodu.
+     */
+    private fun requireNoGrammar(sampling: LlmSampling) {
+        if (sampling.grammar != null) throw UnsupportedOperationException("LiteRT-LM runtime cannot constrain the reply with a grammar")
     }
 
     private fun config(sampling: LlmSampling, systemPrompt: String?, prefill: Boolean) = ConversationConfig(

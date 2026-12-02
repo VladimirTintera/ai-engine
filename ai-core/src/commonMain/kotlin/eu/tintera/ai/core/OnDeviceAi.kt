@@ -80,6 +80,32 @@ interface OnDeviceAi {
         generate(variant, if (systemPrompt == null) prompt else "$systemPrompt\n\n$prompt")
 
     /**
+     * Umí model omezit odpověď gramatikou ([generate] s `grammar`)? Jen stažený model na llama.cpp
+     * ([ModelRuntime.LlamaCpp]); LiteRT-LM, Gemini Nano ani Apple Intelligence ne. Levný dotaz,
+     * nic nenačítá.
+     */
+    suspend fun supportsGrammar(variant: ModelVariant): Boolean = false
+
+    /**
+     * Jako [generate] se [systemPrompt], s odpovědí omezenou gramatikou [grammar] (GBNF, formát
+     * llama.cpp, kořenové pravidlo `root`): model smí napsat jen to, co gramatika povolí, a skončí,
+     * jakmile je odpověď celá. Na odpovědi s pevným tvarem (výběr povelu z katalogu, ano/ne), kde
+     * by se volný text musel parsovat a hlídat, že model nenapsal něco jiného. `null` = [generate].
+     *
+     * S gramatikou se vybírá nejpravděpodobnější povolená odpověď (teplota 0): je to klasifikace,
+     * ne tvorba textu, a stejný dotaz má dát stejnou odpověď.
+     *
+     * Kde gramatika není ([supportsGrammar] `false`), selže [UnsupportedOperationException] — tiše ji
+     * vynechat by vrátilo volný text, se kterým volající nepočítá.
+     */
+    fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?, grammar: String?): Flow<Generated> =
+        if (grammar == null) {
+            generate(variant, prompt, systemPrompt)
+        } else {
+            flow { throw UnsupportedOperationException("$variant cannot constrain the reply with a grammar") }
+        }
+
+    /**
      * Umí model vrátit odpověď rovnou jako typ ([generateStructured]), ne jako text? Jen
      * PŘIPRAVENÝ Gemini Nano, jehož AICore strukturovaný výstup hlásí; stahované modely ho
      * nemají. Kdo dostane `false`, pokračuje textem a vlastním parserem.
