@@ -221,6 +221,10 @@ on iOS.
   `eu.tintera.ai:ai-llamacpp-android`) and lists them in `dynamicFeatures`. The module name is the
   `module` passed to `PlayLiteRtRuntime`. For development installs without Play, install the
   feature together with the app.
+- **OpenCL for the LiteRT-LM GPU backend** (Android): declare
+  `<uses-native-library android:name="libOpenCL.so" android:required="false" />` in the app's
+  `<application>`. Since Android 12 an app sees a vendor library only when it declares it. Without
+  the declaration the GPU engine fails and the library silently falls back to the CPU.
 - **Structured output types** for Gemini Nano: the app's response classes, their
   `GenerableProvider`s (`generableStringField` helps), the `META-INF/services` entries and keep
   rules for the classes Gson fills.
