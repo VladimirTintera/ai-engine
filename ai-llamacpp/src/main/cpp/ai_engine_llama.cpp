@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -88,6 +90,15 @@ struct ael_session {
      * `ael_start` z nich převezme společný začátek a spočítá jen zbytek (prefix cache).
      */
     std::vector<llama_token> cached;
+    /** Kam se ukládá spočítaný systémový prompt; prázdný = neukládá se (viz `saveState`). */
+    std::string stateDir;
+    /** Začátek jmen souborů stavu: jméno souboru modelu, aby se smazaly s ním. */
+    std::string stateName;
+    /** Otisk souboru modelu (velikost, čas změny, velikost kontextu); jiný model = jiný soubor stavu. */
+    uint64_t modelStamp = 0;
+    /** Systémový prompt, pro který platí [boundary] (viz `systemBoundary`). */
+    std::string boundarySystem;
+    size_t boundary = 0;
     int32_t generated = 0;
     int32_t maxTokens = 0;
     bool finished = true;
@@ -301,6 +312,142 @@ size_t reuseCachedPrefix(ael_session *session, const std::vector<llama_token> &t
     return 0;
 }
 
+constexpr const char *kStateSuffix = ".llamastate";
+
+/** Kolik souborů stavu si drží jeden model; starší se mažou. Každý má desítky MB. */
+constexpr size_t kMaxSavedStates = 4;
+
+std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &text) {
+    const int32_t needed = -llama_tokenize(vocab, text.data(), static_cast<int32_t>(text.size()), nullptr, 0, true, true);
+    std::vector<llama_token> tokens(static_cast<size_t>(std::max(needed, 0)));
+    if (llama_tokenize(vocab, text.data(), static_cast<int32_t>(text.size()), tokens.data(),
+                       static_cast<int32_t>(tokens.size()), true, true) < 0) {
+        tokens.clear();
+    }
+    return tokens;
+}
+
+/** FNV-1a: stabilní mezi spuštěními a platformami (`std::hash` není). */
+uint64_t fnv1a(const std::string &data, uint64_t hash = 14695981039346656037ULL) {
+    for (const char c : data) {
+        hash ^= static_cast<unsigned char>(c);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+size_t commonPrefix(const std::vector<llama_token> &a, const std::vector<llama_token> &b) {
+    size_t n = 0;
+    while (n < a.size() && n < b.size() && a[n] == b[n]) n++;
+    return n;
+}
+
+/**
+ * Kolik prvních tokenů promptu patří systémovému promptu [system]: společný začátek dvou promptů
+ * s ním a s různou zprávou uživatele. Hranice šablony (`<|turn>user`) se tak nemusí znát a do
+ * uloženého stavu se nikdy nedostane nic ze zprávy uživatele.
+ */
+size_t systemBoundary(ael_session *session, const std::string &system) {
+    if (session->boundary > 0 && session->boundarySystem == system) return session->boundary;
+    const llama_vocab *vocab = llama_model_get_vocab(session->model);
+    const size_t boundary = commonPrefix(tokenize(vocab, applyTemplate(session, system, "a")),
+                                         tokenize(vocab, applyTemplate(session, system, "Z")));
+    session->boundarySystem = system;
+    session->boundary = boundary;
+    return boundary;
+}
+
+std::filesystem::path statePath(const ael_session *session, const std::string &system) {
+    char hash[24];
+    std::snprintf(hash, sizeof(hash), "_%016llx", static_cast<unsigned long long>(fnv1a(system, session->modelStamp)));
+    return std::filesystem::u8path(session->stateDir) / std::filesystem::u8path(session->stateName + hash + kStateSuffix);
+}
+
+/**
+ * Načte uložený systémový prompt z [path] do paměti kontextu místo toho, co v ní je. `false`,
+ * když soubor není nebo nejde přečíst (jiná verze llama.cpp, poškozený); nečitelný se smaže,
+ * příští výpočet ho uloží znovu.
+ */
+bool restoreState(ael_session *session, const std::filesystem::path &path) {
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) return false;
+    llama_memory_t memory = llama_get_memory(session->ctx);
+    llama_memory_clear(memory, true);
+    session->cached.assign(llama_n_ctx(session->ctx), 0);
+    size_t count = 0;
+    const size_t read = llama_state_seq_load_file(session->ctx, path.u8string().c_str(), 0, session->cached.data(),
+                                                  session->cached.size(), &count);
+    if (read == 0 || count == 0) {
+        LOGW("Saved system prompt state could not be read, computing it again");
+        llama_memory_clear(memory, true);
+        session->cached.clear();
+        std::filesystem::remove(path, error);
+        return false;
+    }
+    session->cached.resize(count);
+    // Naposledy použitý přežije úklid (`pruneStates`) nejdéle.
+    std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), error);
+    return true;
+}
+
+/** Smaže nejdéle nepoužité soubory stavu modelu nad [kMaxSavedStates]. */
+void pruneStates(const ael_session *session) {
+    std::error_code error;
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> states;
+    const std::string prefix = session->stateName + "_";
+    for (const auto &entry : std::filesystem::directory_iterator(std::filesystem::u8path(session->stateDir), error)) {
+        const std::string name = entry.path().filename().u8string();
+        const std::string suffix = kStateSuffix;
+        if (name.size() > prefix.size() + suffix.size() && name.compare(0, prefix.size(), prefix) == 0 &&
+            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            states.emplace_back(entry.last_write_time(error), entry.path());
+        }
+    }
+    if (states.size() <= kMaxSavedStates) return;
+    std::sort(states.begin(), states.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    for (size_t i = kMaxSavedStates; i < states.size(); i++) std::filesystem::remove(states[i].second, error);
+}
+
+/**
+ * Uloží paměť kontextu (právě spočítaný systémový prompt) do [path]: do `.part` a přejmenováním,
+ * takže pád uprostřed zápisu nenechá rozepsaný soubor. Selhání jen zaloguje — příště se prompt
+ * spočítá znovu.
+ */
+void saveState(ael_session *session, const std::filesystem::path &path) {
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    std::filesystem::path part = path;
+    part += ".part";
+    if (llama_state_seq_save_file(session->ctx, part.u8string().c_str(), 0, session->cached.data(),
+                                  session->cached.size()) == 0) {
+        LOGW("System prompt state could not be saved");
+        std::filesystem::remove(part, error);
+        return;
+    }
+    std::filesystem::rename(part, path, error);
+    if (error) {
+        std::filesystem::remove(part, error);
+        return;
+    }
+    pruneStates(session);
+}
+
+/** Spočítá [tokens] od [from] do [to] po dávkách. `false` = selhalo a paměť je smazaná. */
+bool decodeTokens(ael_session *session, const std::vector<llama_token> &tokens, size_t from, size_t to) {
+    for (size_t i = from; i < to; i += kBatchSize) {
+        const auto count = static_cast<int32_t>(std::min(to - i, static_cast<size_t>(kBatchSize)));
+        if (llama_decode(session->ctx, llama_batch_get_one(const_cast<llama_token *>(tokens.data()) + i, count)) != 0) {
+            // Paměť může mít půlku dávky; příště se začne načisto.
+            llama_memory_clear(llama_get_memory(session->ctx), true);
+            session->cached.clear();
+            return false;
+        }
+        session->cached.insert(session->cached.end(), tokens.begin() + static_cast<std::ptrdiff_t>(i),
+                               tokens.begin() + static_cast<std::ptrdiff_t>(i + static_cast<size_t>(count)));
+    }
+    return true;
+}
+
 /**
  * Další token odpovědi. S gramatikou jako `llama-server` (`common_sampler_sample`): token vybere
  * řetěz bez gramatiky a gramatika ověří jen jeho; celý slovník projde gramatikou, teprve když
@@ -356,7 +503,7 @@ bool ael_has_gpu(void) {
 }
 
 ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t nThreadsBatch, bool gpu,
-                      const int32_t *cpus, int32_t nCpus) {
+                      const int32_t *cpus, int32_t nCpus, const char *stateDir) {
     llama_model_params modelParams = llama_model_default_params();
     // Výchozí je „všechny vrstvy na GPU, je-li nějaké"; na CPU se GPU musí vypnout výslovně, jinak
     // by model na Macu šel na Metal i tehdy, když ho aplikace po selhání GPU chce na CPU.
@@ -394,6 +541,16 @@ ael_session *ael_load(const char *path, int32_t nCtx, int32_t nThreads, int32_t 
     session->model = model;
     session->ctx = ctx;
     session->chatTemplate = parseTemplate(llama_model_chat_template(model, nullptr));
+    if (stateDir != nullptr && *stateDir != '\0') {
+        std::error_code error;
+        const std::filesystem::path modelPath = std::filesystem::u8path(path);
+        const auto size = static_cast<unsigned long long>(std::filesystem::file_size(modelPath, error));
+        // V libc++ je čas souboru `__int128`; na otisk stačí dolních 64 bitů.
+        const auto modified = static_cast<long long>(std::filesystem::last_write_time(modelPath, error).time_since_epoch().count());
+        session->stateDir = stateDir;
+        session->stateName = modelPath.filename().u8string();
+        session->modelStamp = fnv1a(std::to_string(size) + ":" + std::to_string(modified) + ":" + std::to_string(nCtx));
+    }
 #if defined(__linux__)
     CPU_ZERO(&session->cpus);
     for (int32_t i = 0; cpus != nullptr && i < nCpus; i++) {
@@ -428,32 +585,37 @@ int32_t ael_start(ael_session *session, const char *systemBytes, size_t systemLe
     const std::string system = systemBytes != nullptr ? std::string(systemBytes, systemLength) : std::string();
     const std::string prompt = applyTemplate(session, system, std::string(promptBytes, length));
 
-    const int32_t needed = -llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
-    std::vector<llama_token> tokens(static_cast<size_t>(std::max(needed, 0)));
-    if (llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()), tokens.data(),
-                       static_cast<int32_t>(tokens.size()), true, true) < 0) {
-        return -2;
-    }
+    const std::vector<llama_token> tokens = tokenize(vocab, prompt);
+    if (tokens.empty()) return -2;
     const auto contextSize = static_cast<int32_t>(llama_n_ctx(session->ctx));
     if (static_cast<int32_t>(tokens.size()) + 1 >= contextSize) {
         LOGE("Prompt has %d tokens, context %d", static_cast<int>(tokens.size()), contextSize);
         return -1;
     }
 
+    // Uložený systémový prompt: když ho paměť kontextu nemá (nový engine, předtím jiný systémový
+    // prompt), načte se z disku místo výpočtu. Na telefonu je to rozdíl sekund proti desítkám.
+    size_t boundary = 0;
+    std::filesystem::path state;
+    if (!session->stateDir.empty() && !system.empty()) {
+        boundary = systemBoundary(session, system);
+        if (boundary > 0 && boundary < tokens.size()) {
+            state = statePath(session, system);
+            if (commonPrefix(session->cached, tokens) < boundary) restoreState(session, state);
+        } else {
+            boundary = 0;
+        }
+    }
+
     // Prefix cache: společný začátek s minulým promptem (typicky systémový prompt a starší tahy
     // konverzace) se nepočítá znovu. Na telefonu je to rozdíl desítek sekund u dlouhého promptu.
     const size_t reused = reuseCachedPrefix(session, tokens);
-    for (size_t i = reused; i < tokens.size(); i += kBatchSize) {
-        const auto count = static_cast<int32_t>(std::min(tokens.size() - i, static_cast<size_t>(kBatchSize)));
-        if (llama_decode(session->ctx, llama_batch_get_one(tokens.data() + i, count)) != 0) {
-            // Paměť může mít půlku dávky; příště se začne načisto.
-            llama_memory_clear(llama_get_memory(session->ctx), true);
-            session->cached.clear();
-            return -2;
-        }
-        session->cached.insert(session->cached.end(), tokens.begin() + static_cast<std::ptrdiff_t>(i),
-                               tokens.begin() + static_cast<std::ptrdiff_t>(i + static_cast<size_t>(count)));
-    }
+    std::error_code error;
+    const bool save = boundary > 0 && reused < boundary && !std::filesystem::exists(state, error);
+    // Ukládá se jen systémový prompt: počítá se do hranice, uloží a pak teprve zpráva uživatele.
+    if (!decodeTokens(session, tokens, reused, save ? boundary : tokens.size())) return -2;
+    if (save) saveState(session, state);
+    if (save && !decodeTokens(session, tokens, boundary, tokens.size())) return -2;
 
     if (session->sampler != nullptr) llama_sampler_free(session->sampler);
     session->sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());

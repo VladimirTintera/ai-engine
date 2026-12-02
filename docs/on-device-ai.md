@@ -125,6 +125,18 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
   already forgotten positions it needs (SWA, Gemma) is cleared and the prompt computed in full —
   the same check as `llama-server` (`llama_memory_seq_pos_min` against `n_swa`). Answers do not
   depend on earlier conversations, apart from rounding in differently split batches.
+- **Saved system prompt**: the computed system prompt is saved to `LlmEngineConfig.cacheDir`
+  (`<model file>_<hash>.llamastate`, `llama_state_seq_save_file`) and an engine that does not hold it
+  in memory (freshly loaded, or after another system prompt) loads it instead of computing it. Only
+  the system prompt is saved, never the user message: its end is where the token sequences of the
+  template with two different user messages part. The hash covers the system prompt, the model
+  file's size and modification time and the context size. A file that cannot be read (another
+  llama.cpp version, damaged) is deleted and the prompt computed and saved again; at most four
+  files per model are kept (least recently used go), and `DownloadedModel.ownsCacheFile` deletes
+  them with the model. Gemma 4 E2B on the Unisoc T765, ~580-token system prompt: the first request
+  after loading the model takes 0.7 s instead of 8.5 s, with the same answers; the file has 9.4 MB
+  (Gemma's shared and sliding-window KV; Qwen3 0.6B needs 58 MB). An app can therefore unload an
+  idle model and only pay for loading the weights again (7–8 s on the T765, start it early).
 
 ## System prompt
 

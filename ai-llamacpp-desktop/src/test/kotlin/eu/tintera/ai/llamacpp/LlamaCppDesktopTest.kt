@@ -173,6 +173,46 @@ class LlamaCppDesktopTest {
         assertEquals(before, threadAffinity())
     }
 
+    /**
+     * Spočítaný systémový prompt se uloží do `cacheDir` a nově načtený engine ho vezme odtamtud
+     * (greedy, takže stejná odpověď). Poškozený soubor se zahodí, prompt se spočítá a uloží znovu.
+     */
+    @Test
+    fun savedSystemPromptIsLoadedInsteadOfComputed() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        val stateDir = createTempDirectory("ai-llamacpp-state").toFile()
+        try {
+            val system = "Jsi stručný asistent. Odpovídej česky jedním slovem. ".repeat(20)
+            val greedy = LlmSampling(topK = 1, topP = 1.0, temperature = 0.0)
+            fun ask(question: String): Pair<String, Long> =
+                LlamaCppEngineFactory().open(config(model, cacheDir = stateDir)).use { engine ->
+                    val started = System.nanoTime()
+                    val answer = runBlocking {
+                        engine.conversation(greedy, system).send(listOf(LlmContent.Text(question)), maxOutputTokens = 8).toList()
+                    }.joinToString("")
+                    answer to (System.nanoTime() - started) / 1_000_000
+                }
+            fun states() = stateDir.listFiles { file -> file.name.endsWith(".llamastate") }.orEmpty().toList()
+
+            val (computed, computedMs) = ask("Jaké je hlavní město Česka?")
+            val state = states().single()
+            assertTrue(state.name.startsWith(File(model).name + "_"), state.name)
+            val (loaded, loadedMs) = ask("Jaké je hlavní město Česka?")
+            val (other, _) = ask("Jakou barvu má tráva?")
+            println("Uložený systémový prompt: výpočet $computedMs ms, z disku $loadedMs ms, ${state.length() / 1024} KiB")
+            assertEquals(computed, loaded)
+            assertTrue(other.isNotBlank())
+            assertEquals(listOf(state), states(), "Jiná zpráva uživatele nemá založit další soubor")
+
+            state.writeBytes(ByteArray(100))
+            assertEquals(computed, ask("Jaké je hlavní město Česka?").first)
+            assertTrue(state.length() > 100, "Poškozený stav se měl uložit znovu")
+        } finally {
+            stateDir.deleteRecursively()
+        }
+    }
+
     /** Polovina jader: na Linuxu se výpočet opravdu připne. */
     private fun cpuCores(): Set<Int> = (0 until (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)).toSet()
 
@@ -188,7 +228,12 @@ class LlamaCppDesktopTest {
         assertTrue("GPU" in error.message.orEmpty())
     }
 
-    private fun config(model: String, backend: LlmBackend = LlmBackend.Cpu, cpuCores: Set<Int>? = null) = LlmEngineConfig(
+    private fun config(
+        model: String,
+        backend: LlmBackend = LlmBackend.Cpu,
+        cpuCores: Set<Int>? = null,
+        cacheDir: File = this.cacheDir,
+    ) = LlmEngineConfig(
         modelPath = model,
         backend = backend,
         audio = false,

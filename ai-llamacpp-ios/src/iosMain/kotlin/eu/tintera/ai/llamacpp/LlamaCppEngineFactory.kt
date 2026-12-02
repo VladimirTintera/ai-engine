@@ -59,7 +59,7 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         // liší, viz `CpuThreads` v :ai-llamacpp).
         val threads = threads()
         // Jádra (`cpuCores`) iOS připnout nedovolí; jako na desktopu mimo Linux se přejdou.
-        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu, null, 0)
+        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu, null, 0, config.cacheDir)
             ?: throw IllegalStateException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(session)
     }

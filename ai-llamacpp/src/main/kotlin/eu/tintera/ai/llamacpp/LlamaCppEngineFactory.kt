@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.flow
  * - **Gramatika** (`LlmSampling.grammar`) omezí odpověď na tvar GBNF.
  * - **Jádra** (`LlmEngineConfig.cpuCores`) drží výpočet na vybraných jádrech, jen na Androidu
  *   a Linuxu; z nich se odvodí i počet vláken ([CpuThreads]).
+ * - **Spočítaný systémový prompt** se ukládá do `LlmEngineConfig.cacheDir`
+ *   (`<soubor modelu>_<otisk>.llamastate`) a nově načtený engine ho odtamtud vezme místo výpočtu.
  */
 class LlamaCppEngineFactory : LlmEngineFactory {
 
@@ -46,6 +48,7 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         val handle = LlamaNative.load(
             config.modelPath.encodeToByteArray(), config.maxNumTokens, threads.decode, threads.batch, gpu,
             config.cpuCores?.sorted()?.toIntArray(),
+            config.cacheDir.encodeToByteArray(),
         )
         if (handle == 0L) throw IOException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(handle)
@@ -242,10 +245,18 @@ internal object LlamaNative {
     /**
      * [path] jako bajty UTF-8, viz hlavička `ai_engine_llama.cpp`; [threads] generují odpověď,
      * [batchThreads] počítají prompt; [gpu] = všechny vrstvy na GPU; [cpus] = jádra pro výpočet,
-     * `null` = kdekoli.
+     * `null` = kdekoli; [stateDir] = kam ukládat spočítaný systémový prompt (UTF-8), `null` = nikam.
      */
     @JvmStatic
-    external fun load(path: ByteArray, contextTokens: Int, threads: Int, batchThreads: Int, gpu: Boolean, cpus: IntArray?): Long
+    external fun load(
+        path: ByteArray,
+        contextTokens: Int,
+        threads: Int,
+        batchThreads: Int,
+        gpu: Boolean,
+        cpus: IntArray?,
+        stateDir: ByteArray?,
+    ): Long
 
     /** [system] = systémový prompt, [grammar] = GBNF, obojí v UTF-8 a `null` = bez něj; viz `ael_start`. */
     @JvmStatic

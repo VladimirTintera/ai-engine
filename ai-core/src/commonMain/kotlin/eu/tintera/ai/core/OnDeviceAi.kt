@@ -244,11 +244,14 @@ data class DownloadedModel(
      * u modelu se zvukem navíc `….audio_adapter.xnnpack_cache` a `….static_audio_encoder.xnnpack_cache`).
      * Pokus o GPU nechá i keš pro grafiku (`…_mldrift_weight_cache.bin` a
      * `…_mldrift_program_cache.bin`), a to i když GPU nakonec selže a jede se na procesoru.
-     * Keš je velká skoro jako model a bez smazání s modelem zůstávala. llama.cpp keš modelu na disk nedělá.
+     * Keš je velká skoro jako model a bez smazání s modelem zůstávala. llama.cpp si ukládá spočítaný
+     * systémový prompt (`<soubor>_<otisk>.llamastate`, desítky MB, nejvýš čtyři na model).
      */
     fun ownsCacheFile(name: String): Boolean = when (runtime) {
         ModelRuntime.LiteRt -> name.startsWith("${fileName}_") && LITERT_CACHE_SUFFIXES.any { name.endsWith(it) }
-        ModelRuntime.LlamaCpp -> false
+        // `.part` zůstane po pádu uprostřed zápisu.
+        ModelRuntime.LlamaCpp -> name.startsWith("${fileName}_") &&
+            (name.endsWith(LLAMACPP_STATE_SUFFIX) || name.endsWith("$LLAMACPP_STATE_SUFFIX.part"))
     }
 }
 
@@ -258,6 +261,9 @@ data class DownloadedModel(
  */
 fun huggingFaceUrl(repo: String, commit: String, file: String): String =
     "https://huggingface.co/$repo/resolve/$commit/$file?download=true"
+
+/** Spočítaný systémový prompt llama.cpp (`ai_engine_llama.cpp`, `kStateSuffix`). */
+private const val LLAMACPP_STATE_SUFFIX = ".llamastate"
 
 /** Přípony keší LiteRT-LM 0.19 (řetězce z `liblitertlm_jni.so`): procesor a GPU (ML Drift). */
 private val LITERT_CACHE_SUFFIXES = listOf(

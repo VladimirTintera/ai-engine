@@ -36,10 +36,14 @@ class ModelCacheFilesTest {
         assertFalse(small.ownsCacheFile("notification-icon.png"))
     }
 
-    /** Keše jsou věc LiteRT-LM; llama.cpp na disk žádnou nedělá. */
+    /** llama.cpp ukládá jen spočítaný systémový prompt; keše LiteRT-LM ani stav jiného modelu nejsou jeho. */
     @Test
-    fun llamaCppKesNema() {
+    fun llamaCppMaJenUlozenySystemovyPrompt() {
         val gguf = testModel("gguf", ModelRuntime.LlamaCpp)
+        assertTrue(gguf.ownsCacheFile("gguf.gguf_3f2a9c0d1e4b5a6c.llamastate"))
+        assertTrue(gguf.ownsCacheFile("gguf.gguf_3f2a9c0d1e4b5a6c.llamastate.part"))
         assertFalse(gguf.ownsCacheFile("gguf.gguf_1793947790_3659530240.xnnpack_cache"))
+        assertFalse(gguf.ownsCacheFile("other.gguf_3f2a9c0d1e4b5a6c.llamastate"))
+        assertFalse(large.ownsCacheFile("large.litertlm_3f2a9c0d1e4b5a6c.llamastate"))
     }
 }
