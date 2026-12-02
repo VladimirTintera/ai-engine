@@ -101,6 +101,12 @@ class LiteRtOnDeviceAi(
     private val idleUnloadMs: suspend (DownloadedModel) -> Long = { DEFAULT_IDLE_UNLOAD_MS },
     /** Je síť placená? Jen pro stav „čeká na Wi-Fi" a zákaz dat za běhu ([setDownloadNetwork]). */
     private val meteredNetwork: MeteredNetwork = NoMeteredNetwork,
+    /**
+     * Jádra procesoru, na kterých smí model počítat (`LlmEngineConfig.cpuCores`); `null` = kdekoli.
+     * Pro aplikaci, která souběžně počítá ještě něco (rozpoznávání řeči) a potřebuje mít jádra
+     * rozdělená. Čte se při načtení enginu; zatím jen llama.cpp na Androidu a Linuxu.
+     */
+    private val cpuCores: (DownloadedModel) -> Set<Int>? = { null },
 ) : OnDeviceAi {
 
     private val logger = Logger.withTag("OnDeviceAi")
@@ -412,9 +418,26 @@ class LiteRtOnDeviceAi(
     override fun generate(variant: ModelVariant, prompt: String): Flow<Generated> = generate(variant, prompt, null)
 
     /** Systémový prompt počítá runtime jednou a pak ho bere z paměti (`LlmEngine.conversation`). */
-    override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?): Flow<Generated> = flow {
+    override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?): Flow<Generated> =
+        generate(variant, prompt, systemPrompt, grammar = null)
+
+    /** Gramatiku má jen llama.cpp; nezávisí na tom, jestli je model stažený. */
+    override suspend fun supportsGrammar(variant: ModelVariant): Boolean = hasGrammar(variant)
+
+    override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?, grammar: String?): Flow<Generated> {
+        // Mimo tok níž: ten by výjimku zabalil jako selhání modelu (ModelError), a to není.
+        if (grammar != null && !hasGrammar(variant)) {
+            return flow { throw UnsupportedOperationException("${variant.model?.id} cannot constrain the reply with a grammar") }
+        }
+        val sampling = if (grammar == null) SAMPLING else SAMPLING.copy(temperature = 0.0, grammar = grammar)
+        return generateWith(variant, prompt, systemPrompt, sampling)
+    }
+
+    private fun hasGrammar(variant: ModelVariant): Boolean = variant.model?.runtime == ModelRuntime.LlamaCpp
+
+    private fun generateWith(variant: ModelVariant, prompt: String, systemPrompt: String?, sampling: LlmSampling): Flow<Generated> = flow {
         withEngine(variant.file()) { engine ->
-            val conversation = engine.conversation(SAMPLING, systemPrompt?.let(platform::modelText))
+            val conversation = engine.conversation(sampling, systemPrompt?.let(platform::modelText))
             var finished = false
             try {
                 val text = StringBuilder()
@@ -709,6 +732,7 @@ class LiteRtOnDeviceAi(
                             // Keš zkompilovaného modelu zrychlí druhé načtení; do keše platformy, ať ji
                             // systém smí uklidit — soubor modelu vedle ní je drahý, keš ne.
                             cacheDir = Path(platform.cacheDir).also { it.mkdirs() }.toString(),
+                            cpuCores = cpuCores(model),
                         ),
                     ),
                 )

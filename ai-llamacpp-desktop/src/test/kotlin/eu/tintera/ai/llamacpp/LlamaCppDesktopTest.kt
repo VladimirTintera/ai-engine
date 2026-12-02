@@ -109,6 +109,77 @@ class LlamaCppDesktopTest {
         }
     }
 
+    /**
+     * Gramatika (`LlmSampling.grammar`) se systémovým promptem: odpověď je vždycky jedna z povolených
+     * a nic za ní, i když by model sám psal větu. Stejná gramatika podruhé (nový sampler v
+     * `ael_start`) funguje taky.
+     */
+    @Test
+    fun grammarConstrainsTheAnswer() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        val labels = listOf("tlak", "teplota", "saturace")
+        val grammar = "root ::= \"zadny\" | (\"provest\" | \"zeptat\") \" \" label\nlabel ::= " +
+            labels.joinToString(" | ") { "\"$it\"" }
+        val allowed = setOf("zadny") + listOf("provest", "zeptat").flatMap { action -> labels.map { "$action $it" } }
+        LlamaCppEngineFactory().open(config(model, cpuCores = cpuCores())).use { engine ->
+            val sampling = LlmSampling(topK = 40, topP = 0.95, temperature = 0.0, grammar = grammar)
+            fun ask(text: String) = runBlocking {
+                engine.conversation(sampling, "Urči povel sestry. Odpověz jedním z: $allowed.")
+                    .send(listOf(LlmContent.Text(text)), maxOutputTokens = 16)
+                    .toList()
+            }.joinToString("")
+            val answers = listOf("změř tlak", "jaké je dnes počasí", "změř saturaci").map(::ask)
+            println("Gramatika: $answers")
+            answers.forEach { assertTrue(it in allowed, "Odpověď mimo gramatiku: „$it“") }
+        }
+    }
+
+    @Test
+    fun invalidGrammarFailsBeforeComputing() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        LlamaCppEngineFactory().open(config(model)).use { engine ->
+            val broken = LlmSampling(topK = 1, topP = 1.0, temperature = 0.0, grammar = "root ::= (")
+            assertFailsWith<IllegalArgumentException> {
+                runBlocking { engine.conversation(broken).send(listOf(LlmContent.Text("Hi")), maxOutputTokens = 4).toList() }
+            }
+            // Engine zůstal použitelný.
+            val answer = runBlocking {
+                engine.conversation(LlmSampling(topK = 1, topP = 1.0, temperature = 0.0))
+                    .send(listOf(LlmContent.Text("Hi")), maxOutputTokens = 4).toList()
+            }
+            assertTrue(answer.isNotEmpty())
+        }
+    }
+
+    /**
+     * Jádra (`LlmEngineConfig.cpuCores`): na Linuxu se výpočet připne, jinde se přejdou. Model
+     * odpovídá stejně jako bez nich a vlákno volajícího po výpočtu svou masku zase má
+     * (připnutí platí jen po dobu výpočtu).
+     */
+    @Test
+    fun pinnedCoresGiveTheSameAnswer() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        val greedy = LlmSampling(topK = 1, topP = 1.0, temperature = 0.0)
+        fun answer(cores: Set<Int>?) = LlamaCppEngineFactory().open(config(model, cpuCores = cores)).use { engine ->
+            runBlocking {
+                engine.conversation(greedy).send(listOf(LlmContent.Text("Jaké je hlavní město Česka?")), maxOutputTokens = 8).toList()
+            }.joinToString("")
+        }
+        val before = threadAffinity()
+        assertEquals(answer(null), answer(cpuCores()))
+        assertEquals(before, threadAffinity())
+    }
+
+    /** Polovina jader: na Linuxu se výpočet opravdu připne. */
+    private fun cpuCores(): Set<Int> = (0 until (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)).toSet()
+
+    /** `Cpus_allowed_list` aktuálního vlákna na Linuxu, jinde `null`. */
+    private fun threadAffinity(): String? = File("/proc/thread-self/status").takeIf { it.canRead() }
+        ?.readLines()?.firstOrNull { it.startsWith("Cpus_allowed_list") }
+
     @Test
     fun gpuWithoutBackendFailsBeforeLoading() {
         if (!bundled) return println("Knihovna llama.cpp v jaru není, test přeskočen.")
@@ -117,12 +188,13 @@ class LlamaCppDesktopTest {
         assertTrue("GPU" in error.message.orEmpty())
     }
 
-    private fun config(model: String, backend: LlmBackend = LlmBackend.Cpu) = LlmEngineConfig(
+    private fun config(model: String, backend: LlmBackend = LlmBackend.Cpu, cpuCores: Set<Int>? = null) = LlmEngineConfig(
         modelPath = model,
         backend = backend,
         audio = false,
         vision = false,
         maxNumTokens = 2_048,
         cacheDir = cacheDir.path,
+        cpuCores = cpuCores,
     )
 }

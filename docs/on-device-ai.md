@@ -93,7 +93,28 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
   6× A55): generation 25 / 20 t/s on 2 / 4 threads, prompt 74 / 108 t/s on 4 / 8 threads (Qwen3
   0.6B). ggml waits for all threads at barriers, so an app that computes something else at the same
   time (speech recognition) must keep cores free for the model; with all cores busy the prompt
-  stalls for tens of seconds.
+  stalls for tens of seconds. With pinned cores (below) the threads come from those cores only:
+  the faster ones of them generate, and when they are all alike, all of them (Gemma 4 E2B on the
+  six A55 of the T765: 3.0 / 4.0 / 4.6 / 5.0 t/s on 2 / 3 / 4 / 6 threads).
+- **CPU cores** (`LlmEngineConfig.cpuCores`, `LiteRtOnDeviceAi(cpuCores = …)`): the app can keep the
+  model on chosen cores, e.g. the little ones while speech recognition holds the big ones. Android
+  and Linux only (`sched_setaffinity`); elsewhere, and in LiteRT-LM, it is ignored. `ael_start` and
+  `ael_next` pin the calling thread for the duration of the computation and then restore its mask;
+  ggml (no OpenMP, no attached thread pool) creates its worker threads for every graph and they
+  inherit the mask. A ggml thread pool with its own mask (`ggml_threadpool_new`) would instead pin
+  the thread that creates or resumes it for good, here a coroutine pool thread shared with the rest
+  of the app. A mask the system rejects (no core of the process's cpuset) is logged once and the
+  model computes without it.
+- **Grammar** (`LlmSampling.grammar`, `OnDeviceAi.generate(…, grammar)`): a GBNF grammar (root rule
+  `root`) restricts the reply, e.g. to one command from a catalog; the model stops as soon as the
+  reply is complete. Sampling works like `llama-server`: the chain without the grammar picks a token,
+  the grammar checks just that token and only when it rejects it is the whole vocabulary filtered
+  and the token picked again. Filtering Gemma 4's 262k-token vocabulary for every token cost
+  0.3–0.8 s per command on the T765 (Gemma 4 E2B, median 1.17 → 0.84 s, on the A55 only 1.98 →
+  1.15 s). `OnDeviceAi` samples at temperature 0 with a grammar (a classification should give the same
+  answer twice). An invalid grammar fails in `send` before the prompt is computed. LiteRT-LM has no
+  grammar in its Kotlin API and rejects it (`UnsupportedOperationException`, `supportsGrammar`
+  `false`) rather than returning free text the caller does not expect.
 - **No flash attention on Android CPUs**: `AUTO` turns it on and on the T765 it halves generation
   speed with ~600 tokens in context (Qwen3 0.6B 21 → 11 t/s). On x86_64 desktops it helps, on
   Metal it is the GPU's business, so both stay `AUTO`.
@@ -113,8 +134,12 @@ requests (role, command catalog, answer format) apart from the variable `prompt`
 implementations that put the system prompt in front of the first message, so Gemini Nano, Apple
 Intelligence and custom implementations work unchanged.
 
-- **llama.cpp** uses the default: the system prompt is the start of every prompt, and the prefix
-  cache (above) does not compute it again.
+- **llama.cpp** renders it with the model's chat template as a system turn and the prefix cache
+  (above) does not compute it again. Not the default (text in front of the user message): models
+  follow an instruction in the user message much more loosely. Gemma 4 E2B on a command set
+  triggered an action for 22 % of sentences that were not commands with the instruction in the
+  message, 0.4 % with a system turn. A template without a system role gets it in front of the user
+  message.
 - **LiteRT-LM on the CPU** computes it once: a base conversation with `systemInstruction` and
   `prefillPrefaceOnInit`, cloned for every request (`Conversation.clone`). LiteRT-LM has automatic
   prefix caching (`CachedSession`) only in its C++ core and JS API, not in Kotlin.

@@ -27,18 +27,30 @@ bool ael_has_gpu(void);
 /**
  * Načte model z [path] (UTF-8, ukončené nulou). [n_threads] vláken generuje odpověď,
  * [n_threads_batch] počítá prompt. [gpu] = všechny vrstvy na GPU; jinak se GPU nepoužije vůbec.
+ *
+ * [cpus] ([n_cpus] čísel jader jako v `/sys/devices/system/cpu/cpuN`) = výpočet jen na těchhle
+ * jádrech; `NULL` nebo 0 = kdekoli. Jen na Linuxu a Androidu, jinde se přejde; když systém masku
+ * nepřijme (žádné z jader procesu nepatří), počítá se bez ní.
+ *
  * `NULL`, když se model načíst nepodařilo.
  */
-ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, int32_t n_threads_batch, bool gpu);
+ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, int32_t n_threads_batch, bool gpu,
+                      const int32_t *cpus, int32_t n_cpus);
 
 /**
- * Začne odpověď na [prompt] ([length] bajtů UTF-8) v nové konverzaci: prompt zabalí do šablony
- * modelu a spočítá. Z paměti kontextu převezme společný začátek s minulým promptem i odpovědí
+ * Začne odpověď na [prompt] ([length] bajtů UTF-8) v nové konverzaci se systémovým promptem
+ * [system] ([system_length] bajtů UTF-8; `NULL` = bez něj): obojí zabalí do šablony modelu
+ * (systémový tah a zpráva uživatele) a spočítá. Z paměti kontextu převezme společný začátek s minulým promptem i odpovědí
  * (prefix cache), zbytek paměti smaže — odpověď je stejná jako v prázdném kontextu, až na
- * zaokrouhlení z jinak rozdělených dávek. 0 = v pořádku, −1 dlouhý prompt, −2 dekódování selhalo.
+ * zaokrouhlení z jinak rozdělených dávek.
+ *
+ * [grammar] (GBNF, UTF-8 ukončené nulou, kořen `root`) omezí odpověď: model smí napsat jen to, co
+ * gramatika povolí, a skončí, jakmile je odpověď celá. `NULL` = volný text.
+ *
+ * 0 = v pořádku, −1 dlouhý prompt, −2 dekódování selhalo, −3 neplatná gramatika.
  */
-int32_t ael_start(ael_session *session, const char *prompt, size_t length,
-                  int32_t top_k, float top_p, float temperature, int32_t max_tokens);
+int32_t ael_start(ael_session *session, const char *system, size_t system_length, const char *prompt, size_t length,
+                  int32_t top_k, float top_p, float temperature, int32_t max_tokens, const char *grammar);
 
 /**
  * Další kus odpovědi: do [out] dá ukazatel na bajty UTF-8 (platí do dalšího volání) a vrátí jejich

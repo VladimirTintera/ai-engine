@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.flow
  *   pamatuje pro každý runtime zvlášť (`gpuFailed` v `LiteRtOnDeviceAi`), takže Metal v llama.cpp
  *   nevezme GPU Gemmě v LiteRT-LM.
  * - **Zvuk a obraz neumí** (engine s nimi se neotevře).
+ * - **Gramatika** (`LlmSampling.grammar`) omezí odpověď na tvar GBNF.
+ * - **Jádra** (`LlmEngineConfig.cpuCores`) drží výpočet na vybraných jádrech, jen na Androidu
+ *   a Linuxu; z nich se odvodí i počet vláken ([CpuThreads]).
  */
 class LlamaCppEngineFactory : LlmEngineFactory {
 
@@ -39,8 +42,11 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         LlamaNative.ensureInitialized(File(config.cacheDir))
         val gpu = config.backend == LlmBackend.Gpu
         if (gpu && !LlamaNative.hasGpu()) throw IOException("llama.cpp has no GPU backend in this build")
-        val threads = CpuThreads.forThisMachine(android)
-        val handle = LlamaNative.load(config.modelPath.encodeToByteArray(), config.maxNumTokens, threads.decode, threads.batch, gpu)
+        val threads = CpuThreads.forThisMachine(android, config.cpuCores)
+        val handle = LlamaNative.load(
+            config.modelPath.encodeToByteArray(), config.maxNumTokens, threads.decode, threads.batch, gpu,
+            config.cpuCores?.sorted()?.toIntArray(),
+        )
         if (handle == 0L) throw IOException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(handle)
     }
@@ -63,12 +69,23 @@ private class LlamaCppEngine(private val handle: Long) : LlmEngine {
         LlamaNative.opened(this)
     }
 
-    override fun conversation(sampling: LlmSampling): LlmConversation = LlamaCppConversation(this, sampling)
+    override fun conversation(sampling: LlmSampling): LlmConversation = LlamaCppConversation(this, sampling, systemPrompt = null)
+
+    /**
+     * Systémový prompt jde do šablony modelu jako systémový tah, ne na začátek zprávy uživatele
+     * (výchozí implementace rozhraní): s pokynem ve zprávě spouštěla Gemma 4 E2B povel u 22 % vět,
+     * které povel nebyly, se systémovým tahem u 0,4 %. Prefix cache ho najde stejně — je na začátku.
+     */
+    override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
+        LlamaCppConversation(this, sampling, systemPrompt)
 
     /** Viz `ael_start`; zavřený engine = [IOException]. */
-    fun start(prompt: ByteArray, sampling: LlmSampling, maxTokens: Int): Int = synchronized(lock) {
+    fun start(system: ByteArray?, prompt: ByteArray, sampling: LlmSampling, maxTokens: Int): Int = synchronized(lock) {
         if (closed) throw IOException("llama.cpp engine is closed")
-        LlamaNative.start(handle, prompt, sampling.topK, sampling.topP.toFloat(), sampling.temperature.toFloat(), maxTokens)
+        LlamaNative.start(
+            handle, system, prompt, sampling.topK, sampling.topP.toFloat(), sampling.temperature.toFloat(), maxTokens,
+            sampling.grammar?.encodeToByteArray(),
+        )
     }
 
     /** Další kus odpovědi, `null` na konci — i když engine mezitím někdo zavřel. */
@@ -90,9 +107,14 @@ private class LlamaCppEngine(private val handle: Long) : LlmEngine {
  * Jedna konverzace = nový prompt v jednom kontextu. `start` z paměti kontextu převezme společný
  * začátek s minulým promptem (prefix cache, typicky systémový prompt a starší tahy) a zbytek
  * smaže, takže odpověď na sobě dřívější konverzace nezávisí. Aplikace generuje jedno po druhém
- * (zámek enginu), takže dvě konverzace nad jedním kontextem se nepotkají.
+ * (zámek enginu), takže dvě konverzace nad jedním kontextem se nepotkají. Historii nedrží, takže
+ * [systemPrompt] jde s každou zprávou.
  */
-private class LlamaCppConversation(private val engine: LlamaCppEngine, private val sampling: LlmSampling) : LlmConversation {
+private class LlamaCppConversation(
+    private val engine: LlamaCppEngine,
+    private val sampling: LlmSampling,
+    private val systemPrompt: String?,
+) : LlmConversation {
 
     @Volatile
     private var cancelled = false
@@ -104,7 +126,8 @@ private class LlamaCppConversation(private val engine: LlamaCppEngine, private v
                 is LlmContent.Audio, is LlmContent.Image -> throw UnsupportedOperationException("llama.cpp runtime is text only")
             }
         }
-        val started = engine.start(prompt.encodeToByteArray(), sampling, maxOutputTokens ?: Int.MAX_VALUE)
+        val started = engine.start(systemPrompt?.encodeToByteArray(), prompt.encodeToByteArray(), sampling, maxOutputTokens ?: Int.MAX_VALUE)
+        if (started == INVALID_GRAMMAR) throw IllegalArgumentException("llama.cpp could not parse the grammar")
         if (started != 0) throw IOException("llama.cpp could not start the reply (code $started)")
         while (!cancelled) {
             currentCoroutineContext().ensureActive()
@@ -119,6 +142,9 @@ private class LlamaCppConversation(private val engine: LlamaCppEngine, private v
 
     override fun close() = Unit
 }
+
+/** `ael_start`: gramatiku nejde přečíst. */
+private const val INVALID_GRAMMAR = -3
 
 /**
  * Nativní strana (`ai_engine_llama.cpp`). Na Androidu je knihovna v součásti z Google Play, na
@@ -215,13 +241,24 @@ internal object LlamaNative {
 
     /**
      * [path] jako bajty UTF-8, viz hlavička `ai_engine_llama.cpp`; [threads] generují odpověď,
-     * [batchThreads] počítají prompt; [gpu] = všechny vrstvy na GPU.
+     * [batchThreads] počítají prompt; [gpu] = všechny vrstvy na GPU; [cpus] = jádra pro výpočet,
+     * `null` = kdekoli.
      */
     @JvmStatic
-    external fun load(path: ByteArray, contextTokens: Int, threads: Int, batchThreads: Int, gpu: Boolean): Long
+    external fun load(path: ByteArray, contextTokens: Int, threads: Int, batchThreads: Int, gpu: Boolean, cpus: IntArray?): Long
 
+    /** [system] = systémový prompt, [grammar] = GBNF, obojí v UTF-8 a `null` = bez něj; viz `ael_start`. */
     @JvmStatic
-    external fun start(handle: Long, prompt: ByteArray, topK: Int, topP: Float, temperature: Float, maxTokens: Int): Int
+    external fun start(
+        handle: Long,
+        system: ByteArray?,
+        prompt: ByteArray,
+        topK: Int,
+        topP: Float,
+        temperature: Float,
+        maxTokens: Int,
+        grammar: ByteArray?,
+    ): Int
 
     @JvmStatic
     external fun next(handle: Long): ByteArray?

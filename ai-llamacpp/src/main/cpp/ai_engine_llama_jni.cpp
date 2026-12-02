@@ -10,6 +10,7 @@
 #include <jni.h>
 
 #include <string>
+#include <vector>
 
 #include "ai_engine_llama.h"
 
@@ -37,20 +38,34 @@ Java_eu_tintera_ai_llamacpp_LlamaNative_hasGpu(JNIEnv *, jclass) {
     return ael_has_gpu() ? JNI_TRUE : JNI_FALSE;
 }
 
+/** [jcpus] = jádra pro výpočet, `null` = kdekoli. */
 JNIEXPORT jlong JNICALL
 Java_eu_tintera_ai_llamacpp_LlamaNative_load(JNIEnv *env, jclass, jbyteArray jpath, jint nCtx, jint nThreads,
-                                             jint nThreadsBatch, jboolean gpu) {
+                                             jint nThreadsBatch, jboolean gpu, jintArray jcpus) {
     const std::string path = bytes(env, jpath);
-    return reinterpret_cast<jlong>(ael_load(path.c_str(), nCtx, nThreads, nThreadsBatch, gpu == JNI_TRUE));
+    std::vector<int32_t> cpus;
+    if (jcpus != nullptr) {
+        cpus.resize(static_cast<size_t>(env->GetArrayLength(jcpus)));
+        env->GetIntArrayRegion(jcpus, 0, static_cast<jsize>(cpus.size()), reinterpret_cast<jint *>(cpus.data()));
+    }
+    return reinterpret_cast<jlong>(ael_load(path.c_str(), nCtx, nThreads, nThreadsBatch, gpu == JNI_TRUE,
+                                            cpus.empty() ? nullptr : cpus.data(), static_cast<int32_t>(cpus.size())));
 }
 
-/** Viz `ael_start`: 0 = v pořádku, záporné číslo = chyba. */
+/**
+ * Viz `ael_start`: 0 = v pořádku, záporné číslo = chyba. [jsystem] = systémový prompt v UTF-8,
+ * [jgrammar] = GBNF v UTF-8; `null` = bez nich.
+ */
 JNIEXPORT jint JNICALL
-Java_eu_tintera_ai_llamacpp_LlamaNative_start(JNIEnv *env, jclass, jlong handle, jbyteArray jprompt,
-                                                     jint topK, jfloat topP, jfloat temperature, jint maxTokens) {
+Java_eu_tintera_ai_llamacpp_LlamaNative_start(JNIEnv *env, jclass, jlong handle, jbyteArray jsystem,
+                                                     jbyteArray jprompt, jint topK, jfloat topP, jfloat temperature,
+                                                     jint maxTokens, jbyteArray jgrammar) {
+    const std::string system = jsystem != nullptr ? bytes(env, jsystem) : std::string();
     const std::string prompt = bytes(env, jprompt);
-    return ael_start(reinterpret_cast<ael_session *>(handle), prompt.data(), prompt.size(),
-                     topK, topP, temperature, maxTokens);
+    const std::string grammar = jgrammar != nullptr ? bytes(env, jgrammar) : std::string();
+    return ael_start(reinterpret_cast<ael_session *>(handle), jsystem != nullptr ? system.data() : nullptr,
+                     system.size(), prompt.data(), prompt.size(), topK, topP, temperature, maxTokens,
+                     jgrammar != nullptr ? grammar.c_str() : nullptr);
 }
 
 /**
