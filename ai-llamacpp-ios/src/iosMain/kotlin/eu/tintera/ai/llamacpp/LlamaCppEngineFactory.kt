@@ -8,6 +8,7 @@ import eu.tintera.ai.engine.LlmEngine
 import eu.tintera.ai.engine.LlmEngineConfig
 import eu.tintera.ai.engine.LlmEngineFactory
 import eu.tintera.ai.engine.LlmSampling
+import eu.tintera.ai.llamacpp.native.ael_forget
 import eu.tintera.ai.llamacpp.native.ael_free
 import eu.tintera.ai.llamacpp.native.ael_has_gpu
 import eu.tintera.ai.llamacpp.native.ael_init
@@ -59,7 +60,7 @@ class LlamaCppEngineFactory : LlmEngineFactory {
         // liší, viz `CpuThreads` v :ai-llamacpp).
         val threads = threads()
         // Jádra (`cpuCores`) iOS připnout nedovolí; jako na desktopu mimo Linux se přejdou.
-        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu, null, 0)
+        val session = ael_load(config.modelPath, config.maxNumTokens, threads, threads, gpu, null, 0, config.cacheDir)
             ?: throw IllegalStateException("llama.cpp failed to load ${config.modelPath}")
         return LlamaCppEngine(session)
     }
@@ -90,6 +91,10 @@ private class LlamaCppEngine(private val session: CPointer<ael_session>) : LlmEn
     /** Systémový prompt jako systémový tah šablony, viz `LlamaCppEngine` v :ai-llamacpp. */
     override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
         LlamaCppConversation(session, sampling, systemPrompt)
+
+    override fun forget() {
+        if (!closed.load()) ael_forget(session)
+    }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) ael_free(session)

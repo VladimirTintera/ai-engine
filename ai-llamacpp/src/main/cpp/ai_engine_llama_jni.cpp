@@ -38,18 +38,20 @@ Java_eu_tintera_ai_llamacpp_LlamaNative_hasGpu(JNIEnv *, jclass) {
     return ael_has_gpu() ? JNI_TRUE : JNI_FALSE;
 }
 
-/** [jcpus] = jádra pro výpočet, `null` = kdekoli. */
+/** [jcpus] = jádra pro výpočet, `null` = kdekoli; [jstateDir] = adresář stavu v UTF-8, `null` = neukládat. */
 JNIEXPORT jlong JNICALL
 Java_eu_tintera_ai_llamacpp_LlamaNative_load(JNIEnv *env, jclass, jbyteArray jpath, jint nCtx, jint nThreads,
-                                             jint nThreadsBatch, jboolean gpu, jintArray jcpus) {
+                                             jint nThreadsBatch, jboolean gpu, jintArray jcpus, jbyteArray jstateDir) {
     const std::string path = bytes(env, jpath);
+    const std::string stateDir = jstateDir != nullptr ? bytes(env, jstateDir) : std::string();
     std::vector<int32_t> cpus;
     if (jcpus != nullptr) {
         cpus.resize(static_cast<size_t>(env->GetArrayLength(jcpus)));
         env->GetIntArrayRegion(jcpus, 0, static_cast<jsize>(cpus.size()), reinterpret_cast<jint *>(cpus.data()));
     }
     return reinterpret_cast<jlong>(ael_load(path.c_str(), nCtx, nThreads, nThreadsBatch, gpu == JNI_TRUE,
-                                            cpus.empty() ? nullptr : cpus.data(), static_cast<int32_t>(cpus.size())));
+                                            cpus.empty() ? nullptr : cpus.data(), static_cast<int32_t>(cpus.size()),
+                                            jstateDir != nullptr ? stateDir.c_str() : nullptr));
 }
 
 /**
@@ -80,6 +82,11 @@ Java_eu_tintera_ai_llamacpp_LlamaNative_next(JNIEnv *env, jclass, jlong handle) 
     jbyteArray array = env->NewByteArray(length);
     if (length > 0) env->SetByteArrayRegion(array, 0, length, reinterpret_cast<const jbyte *>(out));
     return array;
+}
+
+JNIEXPORT void JNICALL
+Java_eu_tintera_ai_llamacpp_LlamaNative_forget(JNIEnv *, jclass, jlong handle) {
+    ael_forget(reinterpret_cast<ael_session *>(handle));
 }
 
 JNIEXPORT void JNICALL

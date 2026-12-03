@@ -29,7 +29,9 @@ enum class LlmBackend { Gpu, Cpu }
  * @property audio engine bude umět zvukový vstup (přepis hlasovky).
  * @property vision engine bude umět jeden obrázek ke zprávě (popis fotky).
  * @property maxNumTokens velikost KV keše, tedy vstup a výstup DOHROMADY.
- * @property cacheDir kam smí runtime uložit model přeložený pro procesor; systém ho smí uklidit.
+ * @property cacheDir kam smí runtime uložit model přeložený pro procesor (LiteRT-LM) nebo spočítaný
+ *   systémový prompt (llama.cpp); systém ho smí uklidit. Jména souborů začínají jménem souboru
+ *   modelu, aby se smazaly s ním.
  * @property cpuCores jádra procesoru (čísla jako v `/sys/devices/system/cpu/cpuN`), na kterých smí
  *   počítat výpočet na CPU; `null` = kdekoli, jak rozhodne systém. Pro aplikaci, která vedle modelu
  *   souběžně počítá něco dalšího (rozpoznávání řeči): bez rozdělení jader čeká pool vláken modelu
@@ -67,6 +69,14 @@ interface LlmEngine : AutoCloseable {
      */
     fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
         if (systemPrompt == null) conversation(sampling) else SystemPromptConversation(conversation(sampling), systemPrompt)
+
+    /**
+     * Zapomene prompty, které si engine drží mezi konverzacemi (llama.cpp: paměť kontextu
+     * s posledním promptem a odpovědí; LiteRT-LM: spočítanou základní konverzaci se systémovým
+     * promptem). Model zůstane načtený; další dotaz počítá od začátku. Pro odhlášení uživatele.
+     * Výchozí nic: engine, který si mezi konverzacemi nic nedrží.
+     */
+    fun forget() {}
 }
 
 /**

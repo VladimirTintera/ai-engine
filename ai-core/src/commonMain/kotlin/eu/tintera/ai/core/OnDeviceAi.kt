@@ -151,6 +151,17 @@ interface OnDeviceAi {
         flow { throw OnDeviceAiException(AiFailureReason.Unavailable, variant) }
 
     /**
+     * Zapomene prompty, které si runtime pamatuje mimo jednotlivé dotazy: spočítané systémové
+     * prompty uložené na disk (llama.cpp, `*.llamastate` v keši) a paměť kontextu načteného
+     * modelu (poslední prompt i odpověď). Modely zůstanou stažené a načtený zůstane načtený.
+     *
+     * **Na odhlášení uživatele.** Systémový prompt může nést jeho údaje a ze souboru stavu jde
+     * text poskládat zpátky. Běžící generování nejdřív doběhne. Výchozí nic: runtime, který si
+     * mezi dotazy nic nedrží (Gemini Nano, Apple Intelligence).
+     */
+    suspend fun forgetPrompts() {}
+
+    /**
      * Smaže stažený model a uvolní místo. Jen tam, kde model stahuje aplikace sama
      * ([ModelVariant.appManaged]); systémový model (AICore) spravuje telefon a tohle je u něj
      * no-op.
@@ -244,11 +255,13 @@ data class DownloadedModel(
      * u modelu se zvukem navíc `….audio_adapter.xnnpack_cache` a `….static_audio_encoder.xnnpack_cache`).
      * Pokus o GPU nechá i keš pro grafiku (`…_mldrift_weight_cache.bin` a
      * `…_mldrift_program_cache.bin`), a to i když GPU nakonec selže a jede se na procesoru.
-     * Keš je velká skoro jako model a bez smazání s modelem zůstávala. llama.cpp keš modelu na disk nedělá.
+     * Keš je velká skoro jako model a bez smazání s modelem zůstávala. llama.cpp si ukládá spočítaný
+     * systémový prompt (`<soubor>_<otisk>.llamastate`, desítky MB, nejvýš čtyři na model).
      */
     fun ownsCacheFile(name: String): Boolean = when (runtime) {
         ModelRuntime.LiteRt -> name.startsWith("${fileName}_") && LITERT_CACHE_SUFFIXES.any { name.endsWith(it) }
-        ModelRuntime.LlamaCpp -> false
+        // `.part` zůstane po pádu uprostřed zápisu.
+        ModelRuntime.LlamaCpp -> name.startsWith("${fileName}_") && isSavedPrompt(name)
     }
 }
 
@@ -258,6 +271,13 @@ data class DownloadedModel(
  */
 fun huggingFaceUrl(repo: String, commit: String, file: String): String =
     "https://huggingface.co/$repo/resolve/$commit/$file?download=true"
+
+/** Spočítaný systémový prompt llama.cpp (`ai_engine_llama.cpp`, `kStateSuffix`). */
+private const val LLAMACPP_STATE_SUFFIX = ".llamastate"
+
+/** Soubor se spočítaným systémovým promptem llama.cpp, i rozepsaný (`.part` po pádu). */
+internal fun isSavedPrompt(name: String): Boolean =
+    name.endsWith(LLAMACPP_STATE_SUFFIX) || name.endsWith("$LLAMACPP_STATE_SUFFIX.part")
 
 /** Přípony keší LiteRT-LM 0.19 (řetězce z `liblitertlm_jni.so`): procesor a GPU (ML Drift). */
 private val LITERT_CACHE_SUFFIXES = listOf(

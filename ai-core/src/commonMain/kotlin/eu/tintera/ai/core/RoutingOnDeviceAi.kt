@@ -51,6 +51,11 @@ class RoutingOnDeviceAi(
 
     override suspend fun supportsGrammar(variant: ModelVariant): Boolean = route(variant) { supportsGrammar(it) }
 
+    /** Všem runtime: odhlášení se týká každého modelu, ne jedné varianty. */
+    override suspend fun forgetPrompts() {
+        listOf(geminiNano, liteRt, apple).distinct().forEach { it.forgetPrompts() }
+    }
+
     override fun generate(variant: ModelVariant, prompt: String, systemPrompt: String?, grammar: String?): Flow<Generated> =
         route(variant) { generate(it, prompt, systemPrompt, grammar) }
 

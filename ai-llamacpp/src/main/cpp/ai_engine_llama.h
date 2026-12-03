@@ -28,6 +28,10 @@ bool ael_has_gpu(void);
  * Načte model z [path] (UTF-8, ukončené nulou). [n_threads] vláken generuje odpověď,
  * [n_threads_batch] počítá prompt. [gpu] = všechny vrstvy na GPU; jinak se GPU nepoužije vůbec.
  *
+ * [state_dir] (UTF-8, ukončené nulou) = adresář, kam se ukládá spočítaný systémový prompt
+ * (`<soubor modelu>_<otisk>.llamastate`, viz `ael_start`); `NULL` = neukládá se. Systém ho smí
+ * uklidit: chybějící nebo nečitelný soubor znamená jen, že se systémový prompt spočítá znovu.
+ *
  * [cpus] ([n_cpus] čísel jader jako v `/sys/devices/system/cpu/cpuN`) = výpočet jen na těchhle
  * jádrech; `NULL` nebo 0 = kdekoli. Jen na Linuxu a Androidu, jinde se přejde; když systém masku
  * nepřijme (žádné z jader procesu nepatří), počítá se bez ní.
@@ -35,7 +39,7 @@ bool ael_has_gpu(void);
  * `NULL`, když se model načíst nepodařilo.
  */
 ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, int32_t n_threads_batch, bool gpu,
-                      const int32_t *cpus, int32_t n_cpus);
+                      const int32_t *cpus, int32_t n_cpus, const char *state_dir);
 
 /**
  * Začne odpověď na [prompt] ([length] bajtů UTF-8) v nové konverzaci se systémovým promptem
@@ -43,6 +47,10 @@ ael_session *ael_load(const char *path, int32_t n_ctx, int32_t n_threads, int32_
  * (systémový tah a zpráva uživatele) a spočítá. Z paměti kontextu převezme společný začátek s minulým promptem i odpovědí
  * (prefix cache), zbytek paměti smaže — odpověď je stejná jako v prázdném kontextu, až na
  * zaokrouhlení z jinak rozdělených dávek.
+ *
+ * Spočítaný systémový prompt se uloží do `state_dir` (jen on, zpráva uživatele ne) a engine, který
+ * ho v paměti nemá (po načtení modelu, po jiném systémovém promptu), ho odtamtud načte místo
+ * výpočtu.
  *
  * [grammar] (GBNF, UTF-8 ukončené nulou, kořen `root`) omezí odpověď: model smí napsat jen to, co
  * gramatika povolí, a skončí, jakmile je odpověď celá. `NULL` = volný text.
@@ -58,6 +66,13 @@ int32_t ael_start(ael_session *session, const char *system, size_t system_length
  * plný kontext nebo chyba).
  */
 int32_t ael_next(ael_session *session, const char **out);
+
+/**
+ * Zapomene prompty v paměti kontextu (poslední prompt i odpověď, systémový prompt), model zůstane
+ * načtený. Další `ael_start` počítá od začátku, nebo načte uložený systémový prompt; soubory
+ * v `state_dir` maže volající. Pro odhlášení uživatele.
+ */
+void ael_forget(ael_session *session);
 
 /** Uvolní model i kontext. `NULL` nic nedělá. */
 void ael_free(ael_session *session);
