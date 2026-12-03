@@ -137,6 +137,14 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
   after loading the model takes 0.7 s instead of 8.5 s, with the same answers; the file has 9.4 MB
   (Gemma's shared and sliding-window KV; Qwen3 0.6B needs 58 MB). An app can therefore unload an
   idle model and only pay for loading the weights again (7–8 s on the T765, start it early).
+- **Forgetting on logout** (`OnDeviceAi.forgetPrompts()`, `LlmEngine.forget()`): the file is keyed by
+  the system prompt alone, so a user who logs in after another one gets the same file for the same
+  prompt — correct, since it holds no user message. But a system prompt with the user's data (a
+  name, a ward's patients) would stay on disk, and its token list gives the text back. On logout
+  the app calls `forgetPrompts()`: saved system prompts of all models are deleted and the loaded
+  engine forgets its context (llama.cpp: the last prompt and answer; LiteRT-LM: the prefilled base
+  conversation). Models stay downloaded and loaded. Better still, keep user data out of the system
+  prompt and in the message, which is never saved.
 
 ## System prompt
 

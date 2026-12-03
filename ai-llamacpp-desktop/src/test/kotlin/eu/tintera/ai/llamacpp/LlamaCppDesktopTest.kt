@@ -213,6 +213,28 @@ class LlamaCppDesktopTest {
         }
     }
 
+    /** `forget` vyprázdní paměť kontextu; engine dál odpovídá stejně, jen počítá od začátku. */
+    @Test
+    fun forgottenEngineAnswersTheSame() {
+        val model = System.getProperty("llamaCppTestModel") ?: return
+        check(bundled) { "Knihovna llama.cpp v jaru není" }
+        val stateDir = createTempDirectory("ai-llamacpp-forget").toFile()
+        try {
+            LlamaCppEngineFactory().open(config(model, cacheDir = stateDir)).use { engine ->
+                val greedy = LlmSampling(topK = 1, topP = 1.0, temperature = 0.0)
+                fun ask() = runBlocking {
+                    engine.conversation(greedy, "Odpovídej česky jedním slovem.")
+                        .send(listOf(LlmContent.Text("Jaké je hlavní město Česka?")), maxOutputTokens = 8).toList()
+                }.joinToString("")
+                val before = ask()
+                engine.forget()
+                assertEquals(before, ask())
+            }
+        } finally {
+            stateDir.deleteRecursively()
+        }
+    }
+
     /** Polovina jader: na Linuxu se výpočet opravdu připne. */
     private fun cpuCores(): Set<Int> = (0 until (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)).toSet()
 

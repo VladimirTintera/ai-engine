@@ -85,6 +85,11 @@ Java_eu_tintera_ai_llamacpp_LlamaNative_next(JNIEnv *env, jclass, jlong handle) 
 }
 
 JNIEXPORT void JNICALL
+Java_eu_tintera_ai_llamacpp_LlamaNative_forget(JNIEnv *, jclass, jlong handle) {
+    ael_forget(reinterpret_cast<ael_session *>(handle));
+}
+
+JNIEXPORT void JNICALL
 Java_eu_tintera_ai_llamacpp_LlamaNative_free(JNIEnv *, jclass, jlong handle) {
     ael_free(reinterpret_cast<ael_session *>(handle));
 }

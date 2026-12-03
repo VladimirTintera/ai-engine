@@ -67,6 +67,13 @@ int32_t ael_start(ael_session *session, const char *system, size_t system_length
  */
 int32_t ael_next(ael_session *session, const char **out);
 
+/**
+ * Zapomene prompty v paměti kontextu (poslední prompt i odpověď, systémový prompt), model zůstane
+ * načtený. Další `ael_start` počítá od začátku, nebo načte uložený systémový prompt; soubory
+ * v `state_dir` maže volající. Pro odhlášení uživatele.
+ */
+void ael_forget(ael_session *session);
+
 /** Uvolní model i kontext. `NULL` nic nedělá. */
 void ael_free(ael_session *session);
 

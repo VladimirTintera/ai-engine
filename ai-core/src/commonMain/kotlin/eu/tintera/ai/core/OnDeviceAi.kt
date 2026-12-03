@@ -151,6 +151,17 @@ interface OnDeviceAi {
         flow { throw OnDeviceAiException(AiFailureReason.Unavailable, variant) }
 
     /**
+     * Zapomene prompty, které si runtime pamatuje mimo jednotlivé dotazy: spočítané systémové
+     * prompty uložené na disk (llama.cpp, `*.llamastate` v keši) a paměť kontextu načteného
+     * modelu (poslední prompt i odpověď). Modely zůstanou stažené a načtený zůstane načtený.
+     *
+     * **Na odhlášení uživatele.** Systémový prompt může nést jeho údaje a ze souboru stavu jde
+     * text poskládat zpátky. Běžící generování nejdřív doběhne. Výchozí nic: runtime, který si
+     * mezi dotazy nic nedrží (Gemini Nano, Apple Intelligence).
+     */
+    suspend fun forgetPrompts() {}
+
+    /**
      * Smaže stažený model a uvolní místo. Jen tam, kde model stahuje aplikace sama
      * ([ModelVariant.appManaged]); systémový model (AICore) spravuje telefon a tohle je u něj
      * no-op.
@@ -250,8 +261,7 @@ data class DownloadedModel(
     fun ownsCacheFile(name: String): Boolean = when (runtime) {
         ModelRuntime.LiteRt -> name.startsWith("${fileName}_") && LITERT_CACHE_SUFFIXES.any { name.endsWith(it) }
         // `.part` zůstane po pádu uprostřed zápisu.
-        ModelRuntime.LlamaCpp -> name.startsWith("${fileName}_") &&
-            (name.endsWith(LLAMACPP_STATE_SUFFIX) || name.endsWith("$LLAMACPP_STATE_SUFFIX.part"))
+        ModelRuntime.LlamaCpp -> name.startsWith("${fileName}_") && isSavedPrompt(name)
     }
 }
 
@@ -264,6 +274,10 @@ fun huggingFaceUrl(repo: String, commit: String, file: String): String =
 
 /** Spočítaný systémový prompt llama.cpp (`ai_engine_llama.cpp`, `kStateSuffix`). */
 private const val LLAMACPP_STATE_SUFFIX = ".llamastate"
+
+/** Soubor se spočítaným systémovým promptem llama.cpp, i rozepsaný (`.part` po pádu). */
+internal fun isSavedPrompt(name: String): Boolean =
+    name.endsWith(LLAMACPP_STATE_SUFFIX) || name.endsWith("$LLAMACPP_STATE_SUFFIX.part")
 
 /** Přípony keší LiteRT-LM 0.19 (řetězce z `liblitertlm_jni.so`): procesor a GPU (ML Drift). */
 private val LITERT_CACHE_SUFFIXES = listOf(

@@ -8,6 +8,7 @@ import eu.tintera.ai.engine.LlmEngine
 import eu.tintera.ai.engine.LlmEngineConfig
 import eu.tintera.ai.engine.LlmEngineFactory
 import eu.tintera.ai.engine.LlmSampling
+import eu.tintera.ai.llamacpp.native.ael_forget
 import eu.tintera.ai.llamacpp.native.ael_free
 import eu.tintera.ai.llamacpp.native.ael_has_gpu
 import eu.tintera.ai.llamacpp.native.ael_init
@@ -90,6 +91,10 @@ private class LlamaCppEngine(private val session: CPointer<ael_session>) : LlmEn
     /** Systémový prompt jako systémový tah šablony, viz `LlamaCppEngine` v :ai-llamacpp. */
     override fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
         LlamaCppConversation(session, sampling, systemPrompt)
+
+    override fun forget() {
+        if (!closed.load()) ael_forget(session)
+    }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) ael_free(session)

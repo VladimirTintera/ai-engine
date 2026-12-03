@@ -589,6 +589,20 @@ class LiteRtOnDeviceAi(
         logger.i { "Model smazán (${model.displayName})" }
     }
 
+    /**
+     * Načtený engine zapomene (`LlmEngine.forget`) a uložené systémové prompty všech modelů se smažou,
+     * i modelů, které už katalog aplikace nezná. Zámek enginu: běžící generování nejdřív doběhne.
+     */
+    override suspend fun forgetPrompts() {
+        engineLock.withLock { loaded?.engine?.let { engine -> quietly { engine.forget() } } }
+        withContext(Dispatchers.IO) {
+            listOf(Path(platform.cacheDir), modelsDir).forEach { dir ->
+                dir.listNames().filter(::isSavedPrompt).forEach { Path(dir, it).delete() }
+            }
+        }
+        logger.i { "Uložené prompty zapomenuté" }
+    }
+
     private fun deleteFiles(model: DownloadedModel) {
         model.file().delete()
         model.partFile().delete()

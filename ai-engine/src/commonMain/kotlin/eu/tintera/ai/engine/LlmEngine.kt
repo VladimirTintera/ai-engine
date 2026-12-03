@@ -69,6 +69,14 @@ interface LlmEngine : AutoCloseable {
      */
     fun conversation(sampling: LlmSampling, systemPrompt: String?): LlmConversation =
         if (systemPrompt == null) conversation(sampling) else SystemPromptConversation(conversation(sampling), systemPrompt)
+
+    /**
+     * Zapomene prompty, které si engine drží mezi konverzacemi (llama.cpp: paměť kontextu
+     * s posledním promptem a odpovědí; LiteRT-LM: spočítanou základní konverzaci se systémovým
+     * promptem). Model zůstane načtený; další dotaz počítá od začátku. Pro odhlášení uživatele.
+     * Výchozí nic: engine, který si mezi konverzacemi nic nedrží.
+     */
+    fun forget() {}
 }
 
 /**

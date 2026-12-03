@@ -132,6 +132,11 @@ private class LiteRtEngine(private val engine: Engine, private val cloneSystemPr
         base = null
     }
 
+    /** Spočítaná základní konverzace nese systémový prompt; příští se spočítá znovu. */
+    override fun forget() {
+        synchronized(lock) { closeBase() }
+    }
+
     override fun close() {
         synchronized(lock) { closeBase() }
         engine.close()

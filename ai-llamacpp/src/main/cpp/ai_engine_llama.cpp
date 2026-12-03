@@ -669,6 +669,16 @@ int32_t ael_next(ael_session *session, const char **out) {
     return static_cast<int32_t>(session->out.size());
 }
 
+void ael_forget(ael_session *session) {
+    llama_memory_clear(llama_get_memory(session->ctx), true);
+    session->cached.clear();
+    session->boundarySystem.clear();
+    session->boundary = 0;
+    session->finished = true;
+    session->pending.clear();
+    session->out.clear();
+}
+
 void ael_free(ael_session *session) {
     if (session == nullptr) return;
     if (session->sampler != nullptr) llama_sampler_free(session->sampler);

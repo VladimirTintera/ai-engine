@@ -91,6 +91,12 @@ private class LlamaCppEngine(private val handle: Long) : LlmEngine {
         )
     }
 
+    override fun forget() {
+        synchronized(lock) {
+            if (!closed) LlamaNative.forget(handle)
+        }
+    }
+
     /** Další kus odpovědi, `null` na konci — i když engine mezitím někdo zavřel. */
     fun next(): ByteArray? = synchronized(lock) {
         if (closed) null else LlamaNative.next(handle)
@@ -273,6 +279,10 @@ internal object LlamaNative {
 
     @JvmStatic
     external fun next(handle: Long): ByteArray?
+
+    /** Viz `ael_forget`. */
+    @JvmStatic
+    external fun forget(handle: Long)
 
     @JvmStatic
     external fun free(handle: Long)
