@@ -7,8 +7,9 @@ plugins {
  * Modely `.litertlm` přes LiteRT-LM: implementace [eu.tintera.ai.engine.LlmEngineFactory].
  * Jediné místo v projektu, kde smí být `com.google.ai.edge.litertlm`.
  *
- * Na Androidu ho do aplikace nedává `shared`, ale součást z Google Play stahovaná až na požádání
- * (v Plume :client:litertFeature): nativní knihovna má 23 MB a model v zařízení si zapne málokdo.
+ * Na Androidu ho aplikace buď přibalí (samostatné APK, `BundledLiteRtRuntime`), nebo dá do součásti
+ * z Google Play stahované až na požádání (:ai-play-delivery, v Plume :client:litertFeature): nativní
+ * knihovna má 23 MB a model v zařízení si zapne málokdo.
  * Desktop ho má přímo (v Plume :client:desktopApp). Obě knihovny (`litertlm-android`, `litertlm-jvm`)
  * mají shodné API, kód je proto jen v `commonMain`; knihovnu si bere každá platforma sama —
  * dvě kopie týchž tříd na jedné classpath by se srazily.

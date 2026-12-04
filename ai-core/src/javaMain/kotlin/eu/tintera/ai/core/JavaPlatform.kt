@@ -24,11 +24,12 @@ internal actual fun sha256Digest(): Sha256 = object : Sha256 {
 internal actual fun isLinkageError(error: Throwable): Boolean = error is LinkageError
 
 /**
- * Implementace z :ai-litert podle jména. Reflexe, protože na Androidu leží v součásti,
- * na kterou základ aplikace při překladu nevidí; na desktopu kvůli tomu, že by modul nad
- * `shared` jinak tvořil kruh závislostí.
+ * Implementace runtime podle jména ([LITERT_ENGINE_FACTORY], `LLAMACPP_ENGINE_FACTORY`). Reflexe,
+ * protože :ai-core na runtime při překladu nevidí: na Androidu může ležet v součásti z Google Play,
+ * na desktopu by modul nad `shared` jinak tvořil kruh závislostí. Veřejná pro implementace
+ * [LiteRtRuntime] mimo :ai-core (`PlayLiteRtRuntime` v :ai-play-delivery).
  */
-internal fun loadEngineFactory(classLoader: ClassLoader, className: String = LITERT_ENGINE_FACTORY): LlmEngineFactory =
+fun loadEngineFactory(classLoader: ClassLoader, className: String = LITERT_ENGINE_FACTORY): LlmEngineFactory =
     Class.forName(className, true, classLoader).getDeclaredConstructor().newInstance() as LlmEngineFactory
 
 internal actual fun httpDownload(url: String, offset: Long, timeoutMs: Int): HttpDownload =

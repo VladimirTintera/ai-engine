@@ -30,8 +30,9 @@ se nepřeloží (`grep -rn 'eu.tintera.plume\.' client/ai-core/src` najde jen `a
   s `AiFailureReason` a `isReportable` (bez textů); `generateAnswer` (strukturovaně, jinak textem);
   `estimatedTokenCount`; `MeteredNetwork`, `DeviceLoad` a `avoidUnderLoad` i s implementacemi pro
   Android. Stahované modely: `LiteRtOnDeviceAi`, `LiteRtPlatform` (`AndroidLiteRtPlatform`,
-  `DesktopLiteRtPlatform`), `LiteRtRuntime` (`PlayLiteRtRuntime`, `BundledLiteRtRuntime`),
-  `SplitInstallConfirmations`, úloha stahování. Gemini Nano `MlKitOnDeviceAi` a pomůcka
+  `DesktopLiteRtPlatform`), `LiteRtRuntime` (`BundledLiteRtRuntime`; `PlayLiteRtRuntime`
+  a `SplitInstallConfirmations` ve volitelném `ai-play-delivery`), úloha stahování. Gemini Nano
+  `MlKitOnDeviceAi` a pomůcka
   `generableStringField` pro ruční `GenerableProvider`. Na iOS `AppleOnDeviceAi` s mostem
   `OnDeviceTextModel` / `IosOnDeviceModel` (Swift `AppleTextModel` je v `iosApp`).
 - **V Plume (`shared`):** všechny `*Prompt.kt`, `AiTasks.kt` (`AiTask`, `variantFor`,
@@ -517,6 +518,14 @@ balíčku, modely mimo Roaming, stahování v procesu), je v `docs/poznatky/desk
 v zařízení (LiteRT-LM)". Gemini Nano a Apple tam nejsou.
 
 ## Runtime jako součást z Google Play
+
+**Je to volba aplikace, ne knihovny.** `ai-core` na Google Play nezávisí; Play kód
+(`PlayLiteRtRuntime`, `SplitInstallConfirmations`, `com.google.android.play:feature-delivery`) je
+ve volitelném modulu `ai-play-delivery` (balíček `eu.tintera.ai.play`). Aplikace distribuovaná
+jako samostatné APK nebo mimo Google Play ho nepoužije: na `ai-litert` a `ai-llamacpp-android`
+závisí přímo a předá `BundledLiteRtRuntime` (dřív jen desktop, teď `javaMain` pro Android
+i desktop). Doinstalace z Play by mimo Play stejně skončila `-15`. Plume používá Play cestu
+popsanou níž.
 
 Knihovna LiteRT-LM (nativní `liblitertlm_jni.so`, 23 MB na arm64, k tomu Gson a kotlin-reflect)
 není v základu aplikace. Na Androidu je to **součást z Google Play stahovaná až na požádání**

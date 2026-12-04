@@ -59,7 +59,8 @@ dependencies {
     implementation(project(":composeApp"))
     implementation(playground.androidx.activity.compose)
     implementation(playground.androidx.fragment)
-    implementation(libs.play.feature.delivery)
+    // Runtime jako součásti z Google Play (`PlayLiteRtRuntime`); nese i `feature-delivery`.
+    implementation("eu.tintera.ai:ai-play-delivery")
 }
 
 /**

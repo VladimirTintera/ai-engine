@@ -5,10 +5,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
- * Odkud se vezme runtime modelu (:ai-litert, :ai-llamacpp). Na desktopu je přibalený
- * (`BundledLiteRtRuntime`), na Androidu je to součást z Google Play stahovaná až na požádání
- * (`PlayLiteRtRuntime`, v Plume :client:litertFeature) — nativní knihovna má 23 MB a model
- * v zařízení si zapne málokdo. Na iOS je slinkovaný v aplikaci ([LinkedLiteRtRuntime]).
+ * Odkud se vezme runtime modelu (:ai-litert, :ai-llamacpp). Rozhoduje aplikace:
+ * - `BundledLiteRtRuntime` (Android a desktop): runtime je přibalený v aplikaci — desktop, Android
+ *   distribuovaný jako samostatné APK nebo mimo Google Play.
+ * - `PlayLiteRtRuntime` z volitelného :ai-play-delivery: na Androidu součást z Google Play
+ *   stahovaná až na požádání — nativní knihovna LiteRT-LM má 23 MB a model v zařízení si zapne
+ *   málokdo.
+ * - [LinkedLiteRtRuntime]: na iOS slinkovaný v aplikaci, továrnu vytvoří aplikace sama.
+ * - Vlastní implementace (jiný obchod s doinstalací částí aplikace apod.).
  *
  * Stahuje se SPOLU s modelem ([LiteRtOnDeviceAi.download]): dokud runtime chybí, model není
  * připravený, ani když je jeho soubor stažený.
@@ -20,7 +24,8 @@ interface LiteRtRuntime {
 
     /**
      * Doinstaluje runtime a skončí, až je použitelný. Průběh v bajtech. Vyhodí
-     * [RuntimeInstallException], když to nejde (aplikace není z Google Play, chybí síť…);
+     * [RuntimeInstallException], když to nejde (runtime v aplikaci chybí, aplikace není
+     * z Google Play, chybí síť…);
      * zrušení sběru instalaci zastaví.
      */
     fun install(): Flow<ModelDownload>

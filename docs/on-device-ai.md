@@ -58,18 +58,24 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
 - Engines are loaded lazily, unloaded after an idle period (`idleUnloadMs`), and fall back from GPU
   to CPU when GPU loading fails.
 
-## Runtimes as Play feature modules
+## Where runtimes come from
 
-- LiteRT-LM (~23 MB native library on arm64) and llama.cpp would grow the app for everyone, so on
-  Android each runtime is an **on-demand Play Feature Delivery module declared by the app**.
+- `:ai-core` does not depend on any runtime nor on Google Play. The app passes a `LiteRtRuntime`
+  per `ModelRuntime`:
+  - `BundledLiteRtRuntime` (in `:ai-core`): the runtime is on the classpath / in the APK. Desktop,
+    and Android apps distributed as standalone APKs or outside Google Play.
+  - `PlayLiteRtRuntime` (optional `:ai-play-delivery`, Android): an on-demand Play Feature Delivery
+    module declared by the app, see below.
+- LiteRT-LM (~23 MB native library on arm64) and llama.cpp would grow the app for everyone, so an
+  app from Google Play can make each runtime an **on-demand Play Feature Delivery module**.
   `PlayLiteRtRuntime` installs it together with (and before) the model, attaches to an install
   already in progress, calls `SplitCompat.install`, loads the native library with
   `SplitInstallHelper.loadLibrary` and creates the factory by reflection.
 - Play can ask for user consent (`REQUIRES_USER_CONFIRMATION`); that is not an error.
   `SplitInstallConfirmations` hands the request to the app's dialog.
 - Outside Google Play the install fails (`APP_NOT_OWNED`, -15). For development, install the
-  feature modules together with the app.
-- On desktop the runtimes are on the classpath (`BundledLiteRtRuntime`).
+  feature modules together with the app; for builds distributed outside Play, bundle the runtimes
+  and use `BundledLiteRtRuntime`.
 
 ## llama.cpp
 

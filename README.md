@@ -24,20 +24,24 @@ artifacts — use it as a git submodule.
 | Module | Platforms | What it is |
 | --- | --- | --- |
 | `:ai-engine` | Android, JVM, iOS | Interface of an in-process model runtime (`LlmEngineFactory`, `LlmEngine`, `LlmConversation`). No dependencies besides coroutines. |
-| `:ai-core` | Android, JVM, iOS | `OnDeviceAi` and its providers: `MlKitOnDeviceAi` (Gemini Nano), `LiteRtOnDeviceAi` (downloaded models, all platforms), `AppleOnDeviceAi` (iOS), `RoutingOnDeviceAi`. Downloads, typed failures (`OnDeviceAiException`), Play Feature Delivery runtime loader. Depends only on `:ai-engine`, never on a runtime. |
+| `:ai-core` | Android, JVM, iOS | `OnDeviceAi` and its providers: `MlKitOnDeviceAi` (Gemini Nano), `LiteRtOnDeviceAi` (downloaded models, all platforms), `AppleOnDeviceAi` (iOS), `RoutingOnDeviceAi`. Downloads, typed failures (`OnDeviceAiException`), `BundledLiteRtRuntime` for runtimes packaged in the app. Depends only on `:ai-engine`, never on a runtime, and not on Google Play. |
+| `:ai-play-delivery` | Android | Optional: model runtimes as on-demand Play Feature Delivery modules (`PlayLiteRtRuntime`, `SplitInstallConfirmations`). The only module with `com.google.android.play`. |
 | `:ai-litert` | Android, JVM | `LlmEngineFactory` on top of LiteRT-LM (`.litertlm` files). The only module with `com.google.ai.edge.litertlm`. |
 | `:ai-llamacpp` | JVM (Android + desktop) | `LlmEngineFactory` on top of llama.cpp (GGUF files): Kotlin code, JNI bridge, `CMakeLists.txt` and the llama.cpp submodule. Builds nothing native itself. |
 | `:ai-llamacpp-android` | Android | Builds `libai_engine_llama.so` with the NDK (arm64-v8a, x86_64 for the emulator; 16 KB pages). |
 | `:ai-llamacpp-desktop` | JVM | Builds `ai_engine_llama` for the host OS/arch with CMake and puts it into the jar (Metal on Apple Silicon). Skipped locally without CMake or a compiler; an error on CI. |
 | `:ai-llamacpp-ios` | iOS | `LlmEngineFactory` on top of llama.cpp for Kotlin/Native: builds a static library (device with Metal, simulator CPU only) from the same `CMakeLists.txt` and calls the bridge's C API (`ai_engine_llama.h`) through cinterop. The library ends up in the app's framework on its own. |
 
-Packages are `eu.tintera.ai.engine`, `eu.tintera.ai.core`, `eu.tintera.ai.litert` and
-`eu.tintera.ai.llamacpp` (both llama.cpp modules).
+Packages are `eu.tintera.ai.engine`, `eu.tintera.ai.core`, `eu.tintera.ai.play`,
+`eu.tintera.ai.litert` and `eu.tintera.ai.llamacpp` (both llama.cpp modules).
 
 On Android and desktop, runtimes are found **by class name at run time** (`LITERT_ENGINE_FACTORY`,
 `LLAMACPP_ENGINE_FACTORY` in `:ai-engine`), so the base of an Android app never has to see them at
-compile time — on Android they normally live in on-demand Play feature modules (see below). The R8
-keep rules for this are shipped as consumer rules of `:ai-core` and `:ai-litert`.
+compile time. **How a runtime gets into the app is the app's decision** (`LiteRtRuntime`): bundled
+in the APK (`BundledLiteRtRuntime`; desktop, and Android apps distributed as standalone APKs or
+outside Google Play), or on Android as an on-demand Play feature module (`PlayLiteRtRuntime` from
+the optional `:ai-play-delivery`). The R8 keep rules for this are shipped as consumer rules of
+`:ai-core` and `:ai-litert`.
 
 ## Using it in an app
 
@@ -110,30 +114,64 @@ ai.generate(ModelVariant.Downloaded(SmallModel), prompt) // or SmallModel.varian
 
 ### 3. Wire the providers
 
-Android (the same shape works with any DI):
+Android (the same shape works with any DI). Choose where the runtimes come from — the rest of the
+wiring is the same.
+
+**a) Runtimes bundled in the APK** (standalone APK, stores other than Google Play, or simply no
+dynamic features). The app depends on the runtimes directly and does not need `:ai-play-delivery`:
+
+```kotlin
+// build.gradle.kts of the Android app module
+dependencies {
+    implementation("eu.tintera.ai:ai-core")
+    implementation("eu.tintera.ai:ai-litert") // .litertlm models
+    implementation("eu.tintera.ai:ai-llamacpp-android") // GGUF models, only if the catalog has some
+}
+```
+
+```kotlin
+val runtimes = mapOf(
+    ModelRuntime.LiteRt to BundledLiteRtRuntime(LITERT_ENGINE_FACTORY),
+    ModelRuntime.LlamaCpp to BundledLiteRtRuntime(LLAMACPP_ENGINE_FACTORY),
+)
+```
+
+Downloaded models run on arm64 only (`canRun`), so `ndk { abiFilters += listOf("arm64-v8a") }`
+(plus `x86_64` for the emulator) keeps the ~23 MB LiteRT-LM library out of other ABIs. A runtime the
+app does not bundle fails `install()` with `RuntimeInstallException` before the model downloads.
+
+**b) Runtimes as on-demand Google Play modules** (smaller download from Play). The app depends on
+`eu.tintera.ai:ai-play-delivery`, declares the feature modules (see section 4) and passes
+`PlayLiteRtRuntime`:
 
 ```kotlin
 val confirmations = SplitInstallConfirmations()
+val runtimes = mapOf(
+    // One Play feature module per runtime, declared by the app (see below).
+    ModelRuntime.LiteRt to PlayLiteRtRuntime(
+        context,
+        module = "litertFeature",
+        nativeLibrary = "litertlm_jni",
+        factoryClass = LITERT_ENGINE_FACTORY,
+        confirmations = confirmations,
+    ),
+    ModelRuntime.LlamaCpp to PlayLiteRtRuntime(
+        context,
+        module = "llamacppFeature",
+        nativeLibrary = LLAMACPP_NATIVE_LIBRARY,
+        factoryClass = LLAMACPP_ENGINE_FACTORY,
+        confirmations = confirmations,
+    ),
+)
+```
+
+Then, either way:
+
+```kotlin
 val liteRt = LiteRtOnDeviceAi(
     // The app subclasses AiModelDownloadWorker: WorkManager remembers the class NAME.
     AndroidLiteRtPlatform(context, MyModelDownloadWorker::class.java, audio = myAudioDecoder),
-    mapOf(
-        // One Play feature module per runtime, declared by the app (see below).
-        ModelRuntime.LiteRt to PlayLiteRtRuntime(
-            context,
-            module = "litertFeature",
-            nativeLibrary = "litertlm_jni",
-            factoryClass = LITERT_ENGINE_FACTORY,
-            confirmations = confirmations,
-        ),
-        ModelRuntime.LlamaCpp to PlayLiteRtRuntime(
-            context,
-            module = "llamacppFeature",
-            nativeLibrary = LLAMACPP_NATIVE_LIBRARY,
-            factoryClass = LLAMACPP_ENGINE_FACTORY,
-            confirmations = confirmations,
-        ),
-    )::getValue,
+    runtimes::getValue,
     myConnectivity,
     meteredNetwork = AndroidMeteredNetwork(context),
 )
@@ -214,9 +252,12 @@ on iOS.
   `modelsDir` and `cacheDir` as absolute path strings.
 - **User-facing texts.** Failures come as `OnDeviceAiException` with an `AiFailureReason` and the
   `variant` that failed; the app maps them to messages.
-- **The Play consent dialog.** Observe `SplitInstallConfirmations.pending` in the root activity,
-  call `markShown`, and pass the result back from `takeShown()`.
-- **Play Feature Delivery modules.** The app declares one `com.android.dynamic-feature` module per
+- **Where the runtimes come from** (`LiteRtRuntime` per `ModelRuntime`), see section 3.
+- Only with `:ai-play-delivery`: **the Play consent dialog.** Observe
+  `SplitInstallConfirmations.pending` in the root activity, call `markShown`, and pass the result
+  back from `takeShown()`.
+- Only with `:ai-play-delivery`: **Play Feature Delivery modules.** The app declares one
+  `com.android.dynamic-feature` module per
   runtime (no code, it only depends on `eu.tintera.ai:ai-litert` resp.
   `eu.tintera.ai:ai-llamacpp-android`) and lists them in `dynamicFeatures`. The module name is the
   `module` passed to `PlayLiteRtRuntime`. For development installs without Play, install the
@@ -239,8 +280,9 @@ on iOS.
   whose new class breaks the relocated Gson inside ML Kit and crashes Gemini Nano structured
   output. Guarded by `GsonForMlKitTest`. Apps that add Gson themselves must respect it.
 - **Play Feature Delivery modules must be declared by the apps** — a library cannot declare
-  dynamic features. Outside Google Play (sideloaded APK, other stores) on-demand install fails and
-  the downloaded models are unavailable.
+  dynamic features. An app that uses `PlayLiteRtRuntime` cannot install the runtime outside Google
+  Play (sideloaded APK, other stores: `APP_NOT_OWNED`, -15); such builds bundle the runtimes
+  instead (`BundledLiteRtRuntime`).
 - **Apple Intelligence only through the Swift bridge** — Kotlin/Native cannot call the Swift-only
   `FoundationModels`. Text generation only (no structured output, audio or images on iOS yet).
 - **Downloaded models on iOS: llama.cpp only, text only.** LiteRT-LM has only an early-preview
