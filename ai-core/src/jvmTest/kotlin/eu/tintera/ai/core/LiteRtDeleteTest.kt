@@ -45,7 +45,7 @@ class LiteRtDeleteTest {
         )
         files.forEach { it.writeText("x") }
 
-        LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime() }, AlwaysOnline).delete(testModel("large").variant)
+        LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader() }, AlwaysOnline).delete(testModel("large").variant)
 
         assertEquals(
             setOf("small.litertlm", "small.litertlm_1793947572_2588147712.xnnpack_cache"),

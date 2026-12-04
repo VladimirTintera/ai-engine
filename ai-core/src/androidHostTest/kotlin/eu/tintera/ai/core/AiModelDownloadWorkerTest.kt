@@ -125,7 +125,7 @@ private class FilesOnlyPlatform(private val root: File) : LiteRtPlatform {
     override suspend fun downloadPending(model: DownloadedModel) = false
 }
 
-private object InstalledRuntime : LiteRtRuntime {
+private object InstalledRuntime : ModelRuntimeLoader {
     override fun installed() = true
     override fun install(): Flow<ModelDownload> = emptyFlow()
     override fun engines(): LlmEngineFactory = error("This test never loads a model")

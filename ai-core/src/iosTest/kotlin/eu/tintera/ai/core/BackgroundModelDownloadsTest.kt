@@ -228,7 +228,7 @@ class BackgroundModelDownloadsTest {
 
     private fun liteRt(metered: Boolean = false) = LiteRtOnDeviceAi(
         IosLiteRtPlatform(setOf(ModelRuntime.LlamaCpp), NoAudioClips, downloads) { dir },
-        { LinkedLiteRtRuntime { error("Engine se v testu nenačítá") } },
+        { LinkedModelRuntime { error("Engine se v testu nenačítá") } },
         object : Connectivity {
             override val online: Flow<Boolean> = flowOf(true)
         },

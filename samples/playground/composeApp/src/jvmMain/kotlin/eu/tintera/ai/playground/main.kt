@@ -4,12 +4,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import eu.tintera.ai.core.BundledLiteRtRuntime
+import eu.tintera.ai.core.BundledModelRuntime
 import eu.tintera.ai.core.Connectivity
 import eu.tintera.ai.core.DesktopLiteRtPlatform
 import eu.tintera.ai.core.DownloadedModel
 import eu.tintera.ai.core.LiteRtOnDeviceAi
-import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelRuntimeLoader
 import eu.tintera.ai.core.ModelRuntime
 import eu.tintera.ai.core.NoopOnDeviceAi
 import eu.tintera.ai.core.RoutingOnDeviceAi
@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Desktop: `DesktopLiteRtPlatform` + `BundledLiteRtRuntime` (README). Runtime jsou v aplikaci na
+ * Desktop: `DesktopLiteRtPlatform` + `BundledModelRuntime` (README). Runtime jsou v aplikaci na
  * classpath (`runtimeOnly` :ai-litert a :ai-llamacpp-desktop v build.gradle.kts), aplikace běží na
  * Javě 21 (`compose.desktop.application.javaHome`). Placenou síť JVM nepozná, volba „jen přes
  * Wi-Fi" se proto nenabízí, a systémový model tu žádný není.
@@ -41,9 +41,9 @@ fun main() {
 
 /** Zapojení knihovny na desktopu; [dataDir] = místní adresář dat aplikace (modely v `ai-models`). */
 fun desktopPlayground(dataDir: File): Playground {
-    val runtimes: Map<ModelRuntime, LiteRtRuntime> = mapOf(
-        ModelRuntime.LiteRt to TimedRuntime(BundledLiteRtRuntime(LITERT_ENGINE_FACTORY)),
-        ModelRuntime.LlamaCpp to TimedRuntime(BundledLiteRtRuntime(LLAMACPP_ENGINE_FACTORY)),
+    val runtimes: Map<ModelRuntime, ModelRuntimeLoader> = mapOf(
+        ModelRuntime.LiteRt to TimedRuntime(BundledModelRuntime(LITERT_ENGINE_FACTORY)),
+        ModelRuntime.LlamaCpp to TimedRuntime(BundledModelRuntime(LLAMACPP_ENGINE_FACTORY)),
     )
     val liteRt = LiteRtOnDeviceAi(DesktopLiteRtPlatform(dataDir), runtimes::getValue, AlwaysOnline)
     return Playground(

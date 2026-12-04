@@ -157,7 +157,7 @@ const val LLAMACPP_ENGINE_FACTORY = "eu.tintera.ai.llamacpp.LlamaCppEngineFactor
 /**
  * Nativní knihovna llama.cpp (`libai_engine_llama.so`, `ai_engine_llama.dll`…), jak ji staví
  * :ai-llamacpp-android a :ai-llamacpp-desktop. Na Androidu s Google Play ji aplikace předává
- * `PlayLiteRtRuntime` (načte se ze součásti dřív než runtime; přibalenou si runtime načte sám),
+ * `PlayModelRuntime` (načte se ze součásti dřív než runtime; přibalenou si runtime načte sám),
  * na desktopu podle ní `DesktopLiteRtPlatform` pozná, jestli je v balíčku.
  */
 const val LLAMACPP_NATIVE_LIBRARY = "ai_engine_llama"

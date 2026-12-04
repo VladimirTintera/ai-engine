@@ -54,7 +54,7 @@ class LiteRtGpuFallbackTest {
     private val gguf = testModel("gguf", ModelRuntime.LlamaCpp)
 
     private val engines = FakeEngines()
-    private val ai = LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime(engines = engines) }, AlwaysOnline)
+    private val ai = LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader(engines = engines) }, AlwaysOnline)
 
     init {
         listOf(other, litert, gguf).forEach { File(models, it.fileName).writeBytes(TEST_MODEL_BYTES) }
@@ -194,7 +194,7 @@ class LiteRtGpuFallbackTest {
         val asked = CompletableDeferred<DownloadedModel>()
         val ai = LiteRtOnDeviceAi(
             platform,
-            { FakeLiteRtRuntime(engines = engines) },
+            { FakeModelRuntimeLoader(engines = engines) },
             AlwaysOnline,
             idleUnloadMs = { model ->
                 asked.complete(model)

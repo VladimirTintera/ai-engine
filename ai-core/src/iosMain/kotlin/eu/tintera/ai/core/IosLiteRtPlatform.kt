@@ -14,7 +14,7 @@ import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSProcessInfo
 
 /**
- * Stahované modely na iOS ([LiteRtOnDeviceAi]); runtime dodá aplikace ([LinkedLiteRtRuntime]
+ * Stahované modely na iOS ([LiteRtOnDeviceAi]); runtime dodá aplikace ([LinkedModelRuntime]
  * s `LlamaCppEngineFactory` z :ai-llamacpp-ios).
  *
  * - **Jen runtime, které aplikace má** ([runtimes]): LiteRT-LM na iOS zatím není, jeho modely se

@@ -4,7 +4,7 @@ plugins {
 
 /**
  * Runtime llama.cpp (GGUF) jako součást z Google Play stahovaná až na požádání
- * (`PlayLiteRtRuntime(module = "llamacppFeature")`). Bez vlastního kódu, jen balí
+ * (`PlayModelRuntime(module = "llamacppFeature")`). Bez vlastního kódu, jen balí
  * :ai-llamacpp-android (nativní knihovna z NDK, arm64-v8a a x86_64).
  */
 android {

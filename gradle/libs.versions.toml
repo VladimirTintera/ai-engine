@@ -22,7 +22,7 @@ androidx-core = "1.19.0"
 work = "2.11.2"
 robolectric = "4.17"
 # Play Feature Delivery, only in the optional :ai-play-delivery: model runtimes as on-demand modules
-# installed from Google Play (`PlayLiteRtRuntime`). Base artifact with the Task API only, no -ktx.
+# installed from Google Play (`PlayModelRuntime`). Base artifact with the Task API only, no -ktx.
 playFeatureDelivery = "2.1.0"
 # Gemini Nano on device (AICore) via the ML Kit Prompt API. Beta, the API may change.
 # beta5 because of the preview variant: beta4 assigned AICore feature -1 to some requests and

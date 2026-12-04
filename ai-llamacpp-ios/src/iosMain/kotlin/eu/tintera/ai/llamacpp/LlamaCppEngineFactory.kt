@@ -40,7 +40,7 @@ import platform.Foundation.NSProcessInfo
  * llama.cpp (modely GGUF) za rozhraním [LlmEngineFactory] na iOS. Jen text. Týž jádro
  * (`ai_engine_llama.h`) jako na Androidu a desktopu, jen ho místo JNI volá cinterop.
  *
- * Aplikace ji předá do `LiteRtOnDeviceAi` přes `LinkedLiteRtRuntime { LlamaCppEngineFactory() }`;
+ * Aplikace ji předá do `LiteRtOnDeviceAi` přes `LinkedModelRuntime { LlamaCppEngineFactory() }`;
  * reflexe ani doinstalování na iOS nejsou.
  *
  * - **GPU přes Metal jen na zařízení** (`IosLiteRtPlatform.gpu`). Když přesto přijde

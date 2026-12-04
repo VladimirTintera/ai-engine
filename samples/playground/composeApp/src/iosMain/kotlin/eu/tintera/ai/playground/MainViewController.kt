@@ -7,9 +7,9 @@ import eu.tintera.ai.core.DownloadedModel
 import eu.tintera.ai.core.IosLiteRtPlatform
 import eu.tintera.ai.core.IosMeteredNetwork
 import eu.tintera.ai.core.IosOnDeviceModel
-import eu.tintera.ai.core.LinkedLiteRtRuntime
+import eu.tintera.ai.core.LinkedModelRuntime
 import eu.tintera.ai.core.LiteRtOnDeviceAi
-import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelRuntimeLoader
 import eu.tintera.ai.core.ModelRuntime
 import eu.tintera.ai.core.ModelVariant
 import eu.tintera.ai.core.NoopOnDeviceAi
@@ -36,7 +36,7 @@ import platform.darwin.dispatch_get_main_queue
 
 /**
  * Zapojení knihovny na iOS (README): GGUF přes llama.cpp slinkovaný ve frameworku
- * (`LinkedLiteRtRuntime { LlamaCppEngineFactory() }`), `IosLiteRtPlatform` se stahováním v sezení
+ * (`LinkedModelRuntime { LlamaCppEngineFactory() }`), `IosLiteRtPlatform` se stahováním v sezení
  * `NSURLSession` na pozadí a `IosMeteredNetwork` pro „jen přes Wi-Fi". Apple Intelligence, když
  * Swift před startem zaregistroval model (`IosOnDeviceModel.model`, ios/AppleTextModel.swift).
  *
@@ -44,8 +44,8 @@ import platform.darwin.dispatch_get_main_queue
  * (`IosModelDownloads.shared.handleEventsForBackgroundURLSession`, iosApp/iOSApp.swift).
  */
 private val playground: Playground by lazy {
-    val runtimes: Map<ModelRuntime, LiteRtRuntime> = mapOf(
-        ModelRuntime.LlamaCpp to TimedRuntime(LinkedLiteRtRuntime { LlamaCppEngineFactory() }),
+    val runtimes: Map<ModelRuntime, ModelRuntimeLoader> = mapOf(
+        ModelRuntime.LlamaCpp to TimedRuntime(LinkedModelRuntime { LlamaCppEngineFactory() }),
     )
     val liteRt = LiteRtOnDeviceAi(
         IosLiteRtPlatform(), // modely v Application Support/ai-models, mimo zálohu do iCloudu

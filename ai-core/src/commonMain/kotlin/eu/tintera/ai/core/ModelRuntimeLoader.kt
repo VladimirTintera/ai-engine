@@ -6,18 +6,18 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Odkud se vezme runtime modelu (:ai-litert, :ai-llamacpp). Rozhoduje aplikace:
- * - `BundledLiteRtRuntime` (Android a desktop): runtime je přibalený v aplikaci — desktop, Android
+ * - `BundledModelRuntime` (Android a desktop): runtime je přibalený v aplikaci — desktop, Android
  *   distribuovaný jako samostatné APK nebo mimo Google Play.
- * - `PlayLiteRtRuntime` z volitelného :ai-play-delivery: na Androidu součást z Google Play
+ * - `PlayModelRuntime` z volitelného :ai-play-delivery: na Androidu součást z Google Play
  *   stahovaná až na požádání — nativní knihovna LiteRT-LM má 23 MB a model v zařízení si zapne
  *   málokdo.
- * - [LinkedLiteRtRuntime]: na iOS slinkovaný v aplikaci, továrnu vytvoří aplikace sama.
+ * - [LinkedModelRuntime]: na iOS slinkovaný v aplikaci, továrnu vytvoří aplikace sama.
  * - Vlastní implementace (jiný obchod s doinstalací částí aplikace apod.).
  *
  * Stahuje se SPOLU s modelem ([LiteRtOnDeviceAi.download]): dokud runtime chybí, model není
  * připravený, ani když je jeho soubor stažený.
  */
-interface LiteRtRuntime {
+interface ModelRuntimeLoader {
 
     /** Je runtime v aplikaci? Levný dotaz; nenačítá ho. */
     fun installed(): Boolean
@@ -42,7 +42,7 @@ interface LiteRtRuntime {
  * (`LlamaCppEngineFactory()` z :ai-llamacpp-ios), kde reflexe ani doinstalování není. Nic se
  * nedoinstalovává; továrna vznikne až při prvním načtení modelu.
  */
-class LinkedLiteRtRuntime(factory: () -> LlmEngineFactory) : LiteRtRuntime {
+class LinkedModelRuntime(factory: () -> LlmEngineFactory) : ModelRuntimeLoader {
 
     private val engines by lazy(factory)
 

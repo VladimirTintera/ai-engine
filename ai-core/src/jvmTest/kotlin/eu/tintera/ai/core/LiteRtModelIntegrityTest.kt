@@ -59,7 +59,7 @@ class LiteRtModelIntegrityTest {
 
     private val model = testModel().copy(url = "http://127.0.0.1:${server.address.port}/model")
     private val engines = FakeEngines()
-    private val ai = LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime(engines = engines) }, AlwaysOnline)
+    private val ai = LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader(engines = engines) }, AlwaysOnline)
 
     private val modelFile = File(models, model.fileName)
     private val partFile = File(models, "${model.fileName}.part")

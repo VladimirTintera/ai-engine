@@ -1,6 +1,6 @@
 package eu.tintera.ai.playground
 
-import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelRuntimeLoader
 import eu.tintera.ai.core.ModelDownload
 import eu.tintera.ai.engine.LlmBackend
 import eu.tintera.ai.engine.LlmContent
@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.onEach
 /**
  * Měření, které `OnDeviceAi` samo nehlásí: jak dlouho se model načítal a kolik kousků (zhruba
  * tokenů) runtime vydal. Knihovna kvůli tomu měnit nejde a nemusí — runtime jí dodává aplikace
- * ([LiteRtRuntime]), takže ho tu jen obalíme ([TimedRuntime]). Generuje se vždy jen jedno
+ * ([ModelRuntimeLoader]), takže ho tu jen obalíme ([TimedRuntime]). Generuje se vždy jen jedno
  * najednou (`LiteRtOnDeviceAi`), proto stačí globální počitadla.
  */
 object EngineStats {
@@ -37,8 +37,8 @@ object EngineStats {
     val chunks = AtomicLong(0)
 }
 
-/** [LiteRtRuntime], který měří načtení modelu a počítá kousky odpovědi ([EngineStats]). */
-class TimedRuntime(private val delegate: LiteRtRuntime) : LiteRtRuntime {
+/** [ModelRuntimeLoader], který měří načtení modelu a počítá kousky odpovědi ([EngineStats]). */
+class TimedRuntime(private val delegate: ModelRuntimeLoader) : ModelRuntimeLoader {
 
     override fun installed(): Boolean = delegate.installed()
 

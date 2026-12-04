@@ -11,7 +11,7 @@ import com.google.android.play.core.splitinstall.SplitInstallSessionState
 import com.google.android.play.core.splitinstall.SplitInstallStateUpdatedListener
 import com.google.android.play.core.splitinstall.model.SplitInstallSessionStatus
 import eu.tintera.ai.core.DownloadStoppedException
-import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelRuntimeLoader
 import eu.tintera.ai.core.ModelDownload
 import eu.tintera.ai.core.RuntimeInstallException
 import eu.tintera.ai.core.loadEngineFactory
@@ -39,9 +39,9 @@ import kotlinx.coroutines.flow.callbackFlow
  * - **Mimo Google Play to nejde** (APK z `assembleDebug`, jiný obchod) — instalace selže
  *   (`APP_NOT_OWNED`, -15) a model se nestáhne. Pro vývoj se součást instaluje spolu s aplikací, viz
  *   docs/cs/ai-v-zarizeni.md, „Runtime jako součást z Google Play". Aplikace distribuovaná jako
- *   samostatné APK tenhle modul nepoužije a runtime přibalí (`BundledLiteRtRuntime` z :ai-core).
+ *   samostatné APK tenhle modul nepoužije a runtime přibalí (`BundledModelRuntime` z :ai-core).
  */
-class PlayLiteRtRuntime(
+class PlayModelRuntime(
     context: Context,
     /** Jméno součásti = jméno modulu Gradle (`dist:module` ho bere z projektu). */
     private val module: String,
@@ -51,7 +51,7 @@ class PlayLiteRtRuntime(
     private val factoryClass: String,
     /** Kudy jde žádost Play o souhlas k aktivitě. */
     private val confirmations: SplitInstallConfirmations,
-) : LiteRtRuntime {
+) : ModelRuntimeLoader {
 
     private val context = context.applicationContext
     private val manager by lazy { SplitInstallManagerFactory.create(this.context) }

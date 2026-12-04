@@ -17,10 +17,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 /**
- * Runtime LiteRT-LM se stahuje spolu s modelem ([LiteRtOnDeviceAi.download], [LiteRtRuntime]):
+ * Runtime LiteRT-LM se stahuje spolu s modelem ([LiteRtOnDeviceAi.download], [ModelRuntimeLoader]):
  * model je připravený, až když je tu obojí, a runtime jde napřed.
  */
-class LiteRtRuntimeTest {
+class ModelRuntimeLoaderTest {
 
     private val root = Files.createTempDirectory("ai-litert-runtime").toFile()
     private val models = File(root, "ai-models").apply { mkdirs() }
@@ -50,7 +50,7 @@ class LiteRtRuntimeTest {
     @Test
     fun stazenyModelSiRuntimeDoinstalujeSam() = runBlocking {
         modelFile().writeText("x")
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
 
         assertEquals(OnDeviceAiStatus.Downloading, ai.status(model.variant))
@@ -67,7 +67,7 @@ class LiteRtRuntimeTest {
     @Test
     fun nepovedenaSamoinstalaceSeNeopakuje() = runBlocking {
         modelFile().writeText("x")
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         runtime.finish.complete(RuntimeInstallException(code = -2))
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
 
@@ -80,7 +80,7 @@ class LiteRtRuntimeTest {
 
     @Test
     fun runtimeSeStahujeNapredAModelAzPoNem() = runBlocking {
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
         val seen: MutableList<ModelDownload> = Collections.synchronizedList(mutableListOf())
         val collecting = launch { ai.download(model.variant).collect { seen += it } }
@@ -99,7 +99,7 @@ class LiteRtRuntimeTest {
     @Test
     fun stazenyModelDoinstalujeJenRuntime() = runBlocking {
         modelFile().writeText("x")
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         runtime.finish.complete(null)
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
 
@@ -112,8 +112,8 @@ class LiteRtRuntimeTest {
     /** Model GGUF si doinstaluje llama.cpp, ne LiteRT-LM — každý runtime je jiná součást. */
     @Test
     fun modelSiBereSvujRuntime() = runBlocking {
-        val liteRt = FakeLiteRtRuntime(installed = true)
-        val llamaCpp = FakeLiteRtRuntime(installed = false)
+        val liteRt = FakeModelRuntimeLoader(installed = true)
+        val llamaCpp = FakeModelRuntimeLoader(installed = false)
         llamaCpp.finish.complete(null)
         val runtimes = mapOf(ModelRuntime.LiteRt to liteRt, ModelRuntime.LlamaCpp to llamaCpp)
         val ai = LiteRtOnDeviceAi(platform, runtimes::getValue, AlwaysOnline)
@@ -130,7 +130,7 @@ class LiteRtRuntimeTest {
     /** Aplikace může pokaždé poslat novou instanci: je to tentýž model, stahování se jen sleduje. */
     @Test
     fun jinaInstanceTehozModeluSeNestahujePodruhe() = runBlocking {
-        val ai = LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime(installed = true) }, AlwaysOnline)
+        val ai = LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader(installed = true) }, AlwaysOnline)
         val first = launch { ai.download(testModel().variant).collect {} }
         withTimeout(5.seconds) { while (started.isEmpty()) delay(10) }
 
@@ -144,7 +144,7 @@ class LiteRtRuntimeTest {
 
     @Test
     fun nainstalovanyRuntimeSeNestahuje() = runBlocking {
-        val runtime = FakeLiteRtRuntime(installed = true)
+        val runtime = FakeModelRuntimeLoader(installed = true)
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
         val collecting = launch { ai.download(model.variant).collect {} }
 
@@ -155,7 +155,7 @@ class LiteRtRuntimeTest {
 
     @Test
     fun selhaniRuntimeUkonciStahovani() = runBlocking {
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         runtime.finish.complete(RuntimeInstallException(code = -2))
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
 
@@ -167,7 +167,7 @@ class LiteRtRuntimeTest {
 
     @Test
     fun zastaveniBehemInstalaceRuntime() = runBlocking {
-        val runtime = FakeLiteRtRuntime(installed = false)
+        val runtime = FakeModelRuntimeLoader(installed = false)
         val ai = LiteRtOnDeviceAi(platform, { runtime }, AlwaysOnline)
         val result = async { runCatching { ai.download(model.variant).toList() }.exceptionOrNull() }
 

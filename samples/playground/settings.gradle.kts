@@ -55,6 +55,6 @@ includeBuild("../..")
 include(":composeApp")
 // Android app; AGP 9 does not allow the application plugin in a Kotlin Multiplatform module.
 include(":androidApp")
-// Model runtimes as Play Feature Delivery modules (`PlayLiteRtRuntime`), no code of their own.
+// Model runtimes as Play Feature Delivery modules (`PlayModelRuntime`), no code of their own.
 include(":litertFeature")
 include(":llamacppFeature")

@@ -47,7 +47,7 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
 - The whole layer is common code (`commonMain` of `:ai-core`): files through kotlinx-io, HTTP behind
   `httpDownload` (`HttpURLConnection` on Android and desktop, `NSURLSession` on iOS). On iOS
   (`IosLiteRtPlatform`) models live in `Application Support/ai-models` excluded from iCloud backup,
-  and only llama.cpp is available (`LinkedLiteRtRuntime` with the factory from `:ai-llamacpp-ios`).
+  and only llama.cpp is available (`LinkedModelRuntime` with the factory from `:ai-llamacpp-ios`).
   The file itself is transferred by a background `URLSession` (`IosModelDownloads`), so a download
   keeps going while the app is suspended or terminated by the system; the partial download is the
   system's resume data (`<file>.resume`) instead of `.part`, and the process only attaches to the
@@ -60,22 +60,22 @@ reasoning behind each decision, are in Czech in [cs/ai-v-zarizeni.md](cs/ai-v-za
 
 ## Where runtimes come from
 
-- `:ai-core` does not depend on any runtime nor on Google Play. The app passes a `LiteRtRuntime`
+- `:ai-core` does not depend on any runtime nor on Google Play. The app passes a `ModelRuntimeLoader`
   per `ModelRuntime`:
-  - `BundledLiteRtRuntime` (in `:ai-core`): the runtime is on the classpath / in the APK. Desktop,
+  - `BundledModelRuntime` (in `:ai-core`): the runtime is on the classpath / in the APK. Desktop,
     and Android apps distributed as standalone APKs or outside Google Play.
-  - `PlayLiteRtRuntime` (optional `:ai-play-delivery`, Android): an on-demand Play Feature Delivery
+  - `PlayModelRuntime` (optional `:ai-play-delivery`, Android): an on-demand Play Feature Delivery
     module declared by the app, see below.
 - LiteRT-LM (~23 MB native library on arm64) and llama.cpp would grow the app for everyone, so an
   app from Google Play can make each runtime an **on-demand Play Feature Delivery module**.
-  `PlayLiteRtRuntime` installs it together with (and before) the model, attaches to an install
+  `PlayModelRuntime` installs it together with (and before) the model, attaches to an install
   already in progress, calls `SplitCompat.install`, loads the native library with
   `SplitInstallHelper.loadLibrary` and creates the factory by reflection.
 - Play can ask for user consent (`REQUIRES_USER_CONFIRMATION`); that is not an error.
   `SplitInstallConfirmations` hands the request to the app's dialog.
 - Outside Google Play the install fails (`APP_NOT_OWNED`, -15). For development, install the
   feature modules together with the app; for builds distributed outside Play, bundle the runtimes
-  and use `BundledLiteRtRuntime`.
+  and use `BundledModelRuntime`.
 
 ## llama.cpp
 

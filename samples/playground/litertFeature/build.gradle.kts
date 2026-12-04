@@ -4,7 +4,7 @@ plugins {
 
 /**
  * Runtime LiteRT-LM (`.litertlm`) jako součást z Google Play stahovaná až na požádání
- * (`PlayLiteRtRuntime(module = "litertFeature")`). Bez vlastního kódu, jen balí :ai-litert.
+ * (`PlayModelRuntime(module = "litertFeature")`). Bez vlastního kódu, jen balí :ai-litert.
  * Jméno modulu je jméno součásti; přejmenování by instalaci tiše rozbilo.
  */
 android {

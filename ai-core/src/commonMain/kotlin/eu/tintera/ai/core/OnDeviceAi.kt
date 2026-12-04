@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.flow
  * Za rozhraním jsou na Androidu DVA runtime — Gemini Nano v AICore přes ML Kit Prompt API
  * (`com.google.mlkit.genai.*`, [MlKitOnDeviceAi]) a stahované modely přes LiteRT-LM nebo llama.cpp
  * ([LiteRtOnDeviceAi]; knihovnu runtime nevidí ani tenhle modul, jen rozhraní enginu
- * :ai-engine a [LiteRtRuntime]). Na iOS je to Apple Intelligence (`AppleOnDeviceAi`). Který
+ * :ai-engine a [ModelRuntimeLoader]). Na iOS je to Apple Intelligence (`AppleOnDeviceAi`). Který
  * se použije, určuje typ [ModelVariant] a rozhoduje o tom [RoutingOnDeviceAi]. Kterou variantu
  * dostane která úloha, je věc aplikace — zapnuté mohou být oba modely a každá úloha jde jinému.
  *
@@ -202,7 +202,7 @@ sealed interface ModelVariant {
 
 /**
  * Čím se stahovaný model počítá. Každý runtime je vlastní modul; odkud se vezme (přibalený, nebo
- * na Androidu součást z Google Play), rozhoduje aplikace přes `LiteRtRuntime`.
+ * na Androidu součást z Google Play), rozhoduje aplikace přes `ModelRuntimeLoader`.
  * Jestli umí GPU, záleží na platformě (`LiteRtPlatform.gpu`).
  */
 enum class ModelRuntime {
@@ -307,9 +307,10 @@ class NotEnoughSpaceException(val neededBytes: Long) : Exception("Not enough spa
 
 /**
  * Runtime modelu se nepodařilo doinstalovat (na Androidu součást z Google Play, viz
- * `PlayLiteRtRuntime`), nebo ho aplikace nepřibalila (`BundledLiteRtRuntime`). Hlásí se ZVLÁŠŤ, ne jako selhání stahování modelu: model se ani nezačal
- * stahovat, chyba je v doručení aplikace, a kdo ji hlásí, má z obrazovky poznat, kterou z nich
- * vidí. [code] je kód od Google Play (`SplitInstallErrorCode`), když nějaký je.
+ * `PlayModelRuntime`), nebo ho aplikace nepřibalila (`BundledModelRuntime`). Hlásí se ZVLÁŠŤ,
+ * ne jako selhání stahování modelu: model se ani nezačal stahovat, chyba je v doručení aplikace,
+ * a kdo ji hlásí, má z obrazovky poznat, kterou z nich vidí. [code] je kód od Google Play
+ * (`SplitInstallErrorCode`), když nějaký je.
  */
 class RuntimeInstallException(val code: Int? = null, cause: Throwable? = null) :
     Exception("On-device AI runtime install failed" + (code?.let { " (code $it)" } ?: ""), cause)

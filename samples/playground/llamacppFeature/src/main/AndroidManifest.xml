@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:dist="http://schemas.android.com/apk/distribution">
 
-    <!-- On demand from Google Play (PlayLiteRtRuntime installs it together with the first model).
+    <!-- On demand from Google Play (PlayModelRuntime installs it together with the first model).
          Outside Play install it together with the app: ./gradlew :androidApp:installWithRuntimes -->
     <dist:module dist:title="@string/title_llamacpp">
         <dist:delivery>
