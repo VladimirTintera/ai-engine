@@ -66,13 +66,13 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.kotlinx.coroutines.get()}")
             implementation(playground.ktor.client.okhttp)
-            // Runtime přibalené v aplikaci (BundledLiteRtRuntime je najde podle jména třídy).
+            // Runtime přibalené v aplikaci (BundledModelRuntime je najde podle jména třídy).
             runtimeOnly("eu.tintera.ai:ai-litert")
             runtimeOnly("eu.tintera.ai:ai-llamacpp-desktop")
         }
         iosMain.dependencies {
             implementation(playground.ktor.client.darwin)
-            // llama.cpp slinkovaný do frameworku; továrnu předává LinkedLiteRtRuntime.
+            // llama.cpp slinkovaný do frameworku; továrnu předává LinkedModelRuntime.
             implementation("eu.tintera.ai:ai-llamacpp-ios")
         }
         commonTest.dependencies {

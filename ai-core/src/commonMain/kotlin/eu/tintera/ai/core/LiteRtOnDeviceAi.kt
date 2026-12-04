@@ -50,8 +50,8 @@ import kotlinx.io.writeString
  * je za [LiteRtPlatform], síť za `httpDownload` (`HttpURLConnection`, na iOS `NSURLSession`).
  *
  * - **Samotnou knihovnu LiteRT-LM tu nevidíme**, jen rozhraní enginu (:ai-engine). Runtime
- *   dává [LiteRtRuntime] od aplikace: přibalený (`BundledLiteRtRuntime`, na iOS
- *   [LinkedLiteRtRuntime]), nebo na Androidu součást z Google Play (`PlayLiteRtRuntime`), která se
+ *   dává [ModelRuntimeLoader] od aplikace: přibalený (`BundledModelRuntime`, na iOS
+ *   [LinkedModelRuntime]), nebo na Androidu součást z Google Play (`PlayModelRuntime`), která se
  *   doinstaluje SPOLU s modelem ([download]). Model je připravený, až když je tu obojí.
  * - **Stahuje se do `.part` a přejmenovává až hotový a ověřený** ([DownloadedModel.sha256]).
  *   Soubor jde do nativního parseru v našem procesu, takže podvržený objekt na CDN nebo `.part`
@@ -91,7 +91,7 @@ import kotlinx.io.writeString
 class LiteRtOnDeviceAi(
     private val platform: LiteRtPlatform,
     /** Runtime pro model podle [DownloadedModel.runtime]; s Play na Androidu každý jiná součást. */
-    private val runtimes: (ModelRuntime) -> LiteRtRuntime,
+    private val runtimes: (ModelRuntime) -> ModelRuntimeLoader,
     /** Připojení k síti: stav „čeká na síť" a navázání po výpadku. */
     private val connectivity: Connectivity,
     /**
@@ -115,7 +115,7 @@ class LiteRtOnDeviceAi(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val modelsDir: Path get() = Path(platform.modelsDir)
-    private fun runtimeOf(model: DownloadedModel): LiteRtRuntime = runtimes(model.runtime)
+    private fun runtimeOf(model: DownloadedModel): ModelRuntimeLoader = runtimes(model.runtime)
     private fun DownloadedModel.file() = Path(modelsDir, fileName)
     private fun DownloadedModel.partFile() = Path(modelsDir, "$fileName.part")
 
@@ -227,7 +227,7 @@ class LiteRtOnDeviceAi(
      * Naplánuje stahování a sleduje jeho průběh. Běžící stahování (i úloha čekající na síť)
      * se jen sleduje; `KEEP` při plánování zaručí, že se nespustí podruhé.
      *
-     * Chybí-li runtime ([LiteRtRuntime]), doinstaluje se NAPŘED, v [scope], aby přežil odchod
+     * Chybí-li runtime ([ModelRuntimeLoader]), doinstaluje se NAPŘED, v [scope], aby přežil odchod
      * z obrazovky. Je to desítka megabajtů proti gigabajtům modelu, a když selže (aplikace není
      * z Google Play), má se to uživatel dozvědět hned, ne až po stažení modelu. Průběh se zatím
      * ukazuje v bajtech runtime, pak v bajtech modelu.

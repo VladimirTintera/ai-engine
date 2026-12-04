@@ -4,15 +4,15 @@ plugins {
 
 /**
  * Runtime modelu jako součást z Google Play stahovaná až na požádání (Play Feature Delivery):
- * `PlayLiteRtRuntime` a `SplitInstallConfirmations`. Jediné místo v projektu s
+ * `PlayModelRuntime` a `SplitInstallConfirmations`. Jediné místo v projektu s
  * `com.google.android.play`.
  *
- * **Volitelný.** :ai-core o Play nic neví; runtime mu dává aplikace přes `LiteRtRuntime`.
+ * **Volitelný.** :ai-core o Play nic neví; runtime mu dává aplikace přes `ModelRuntimeLoader`.
  * - Aplikace z Google Play, která chce runtime mimo základ: závisí na tomhle modulu, deklaruje
  *   dynamic-feature moduly (bez kódu, jen závislost na :ai-litert / :ai-llamacpp-android)
- *   a předá `PlayLiteRtRuntime`.
+ *   a předá `PlayModelRuntime`.
  * - Aplikace jako samostatné APK (jiný obchod, přímá instalace): tenhle modul NEPOUŽIJE, runtime
- *   dá do aplikace přímo (:ai-litert, :ai-llamacpp-android) a předá `BundledLiteRtRuntime`
+ *   dá do aplikace přímo (:ai-litert, :ai-llamacpp-android) a předá `BundledModelRuntime`
  *   z :ai-core. Mimo Play by doinstalace stejně selhala (`APP_NOT_OWNED`, -15).
  *
  * Jen Android, proto obyčejná Android knihovna, ne KMP.
@@ -37,7 +37,7 @@ kotlin {
 }
 
 dependencies {
-    // `PlayLiteRtRuntime` je `LiteRtRuntime` z :ai-core.
+    // `PlayModelRuntime` je `ModelRuntimeLoader` z :ai-core.
     api(project(":ai-core"))
     // `api`, protože žádost o souhlas (`SplitInstallConfirmations.Request`) nese stav instalace.
     api(libs.play.feature.delivery)

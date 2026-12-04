@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Souhlas, který Google Play chce před instalací součásti (`REQUIRES_USER_CONFIRMATION`), mezi
- * [PlayLiteRtRuntime] a aktivitou. Runtime běží mimo obrazovku (instalaci může spustit Nastavení
+ * [PlayModelRuntime] a aktivitou. Runtime běží mimo obrazovku (instalaci může spustit Nastavení
  * i doinstalace u už staženého modelu), dialog Play ale potřebuje aktivitu — ukáže ho aplikace
  * v kořeni aktivity (v Plume `SplitInstallConfirmationHost`): [pending] sleduje, před ukázáním
  * zavolá [markShown] a výsledek dialogu předá žádosti z [takeShown].

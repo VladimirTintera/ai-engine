@@ -46,7 +46,7 @@ class LiteRtGrammarTest {
 
     private val engines = RecordingEngines()
     private val ai = LiteRtOnDeviceAi(
-        platform, { FakeLiteRtRuntime(engines = engines) }, AlwaysOnline,
+        platform, { FakeModelRuntimeLoader(engines = engines) }, AlwaysOnline,
         cpuCores = { model -> if (model == gguf) setOf(0, 1, 2) else null },
     )
 

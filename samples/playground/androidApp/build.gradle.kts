@@ -6,7 +6,7 @@ plugins {
 /**
  * Android aplikace playgroundu. Zapojení knihovny (README, „Wire the providers"): podtřída
  * `AiModelDownloadWorker`, notifikace stahování, `AndroidMeteredNetwork`, runtime jako součásti
- * z Google Play (`PlayLiteRtRuntime`, moduly :litertFeature a :llamacppFeature níž v
+ * z Google Play (`PlayModelRuntime`, moduly :litertFeature a :llamacppFeature níž v
  * `dynamicFeatures`) a Gemini Nano přes `MlKitOnDeviceAi`.
  *
  * Mimo Google Play se součást nestáhne; pro vývoj se instaluje spolu s aplikací:
@@ -59,13 +59,13 @@ dependencies {
     implementation(project(":composeApp"))
     implementation(playground.androidx.activity.compose)
     implementation(playground.androidx.fragment)
-    // Runtime jako součásti z Google Play (`PlayLiteRtRuntime`); nese i `feature-delivery`.
+    // Runtime jako součásti z Google Play (`PlayModelRuntime`); nese i `feature-delivery`.
     implementation("eu.tintera.ai:ai-play-delivery")
 }
 
 /**
  * Debug APK aplikace i obou součástí naráz (`adb install-multiple`): součást je pak nainstalovaná
- * rovnou a `PlayLiteRtRuntime.installed()` vrátí `true`, jako by ji dodal Google Play.
+ * rovnou a `PlayModelRuntime.installed()` vrátí `true`, jako by ji dodal Google Play.
  */
 tasks.register<Exec>("installWithRuntimes") {
     group = "install"

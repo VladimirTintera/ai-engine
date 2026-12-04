@@ -188,7 +188,7 @@ internal object LlamaNative {
     /**
      * Knihovna v jaru (desktop) se vybalí do [cacheDir] a načte cestou; jinak se načte jménem
      * (Android: z APK, nebo ze součásti z Play, kterou už načetl `SplitInstallHelper`, viz
-     * `PlayLiteRtRuntime`).
+     * `PlayModelRuntime`).
      *
      * Vybaluje se do složky pojmenované podle otisku obsahu, ne přes starou kopii: nahranou DLL
      * Windows přepsat ani smazat nedovolí, takže by nová verze aplikace vedle běžící staré
@@ -288,7 +288,7 @@ internal object LlamaNative {
     @JvmStatic
     external fun free(handle: Long)
 
-    /** `libai_engine_llama.so` (src/main/cpp/CMakeLists.txt); totéž jméno načítá i `PlayLiteRtRuntime`. */
+    /** `libai_engine_llama.so` (src/main/cpp/CMakeLists.txt); totéž jméno načítá i `PlayModelRuntime`. */
     const val LIBRARY = LLAMACPP_NATIVE_LIBRARY
 
     /** Kde je knihovna v jaru na desktopu; totéž hledá `DesktopLiteRtPlatform`. */

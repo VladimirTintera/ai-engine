@@ -15,13 +15,13 @@ import kotlinx.coroutines.flow.flow
  *   (`System.loadLibrary`), v APK ji systém najde. Runtime, který aplikace nepřibalila, hlásí
  *   [install] jako [RuntimeInstallException] hned, ještě před stažením modelu.
  */
-class BundledLiteRtRuntime(
+class BundledModelRuntime(
     /** Implementace [LlmEngineFactory], viz konstanty v :ai-engine. */
     private val factoryClass: String,
-) : LiteRtRuntime {
+) : ModelRuntimeLoader {
 
     private val engines: LlmEngineFactory? by lazy {
-        runCatching { loadEngineFactory(BundledLiteRtRuntime::class.java.classLoader, factoryClass) }.getOrNull()
+        runCatching { loadEngineFactory(BundledModelRuntime::class.java.classLoader, factoryClass) }.getOrNull()
     }
 
     override fun installed(): Boolean = present
@@ -33,6 +33,6 @@ class BundledLiteRtRuntime(
     override fun engines(): LlmEngineFactory = engines ?: throw IllegalStateException("$factoryClass is missing")
 
     private val present: Boolean by lazy {
-        runCatching { Class.forName(factoryClass, false, BundledLiteRtRuntime::class.java.classLoader) }.isSuccess
+        runCatching { Class.forName(factoryClass, false, BundledModelRuntime::class.java.classLoader) }.isSuccess
     }
 }

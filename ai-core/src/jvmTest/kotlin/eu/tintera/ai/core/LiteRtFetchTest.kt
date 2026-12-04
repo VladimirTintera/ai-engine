@@ -75,7 +75,7 @@ class LiteRtFetchTest {
         override suspend fun downloadPending(model: DownloadedModel) = false
     }
 
-    private val ai = LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime(installed = true) }, AlwaysOnline)
+    private val ai = LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader(installed = true) }, AlwaysOnline)
 
     @AfterTest
     fun cleanUp() {

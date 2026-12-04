@@ -27,7 +27,7 @@ internal actual fun isLinkageError(error: Throwable): Boolean = error is Linkage
  * Implementace runtime podle jména ([LITERT_ENGINE_FACTORY], `LLAMACPP_ENGINE_FACTORY`). Reflexe,
  * protože :ai-core na runtime při překladu nevidí: na Androidu může ležet v součásti z Google Play,
  * na desktopu by modul nad `shared` jinak tvořil kruh závislostí. Veřejná pro implementace
- * [LiteRtRuntime] mimo :ai-core (`PlayLiteRtRuntime` v :ai-play-delivery).
+ * [ModelRuntimeLoader] mimo :ai-core (`PlayModelRuntime` v :ai-play-delivery).
  */
 fun loadEngineFactory(classLoader: ClassLoader, className: String = LITERT_ENGINE_FACTORY): LlmEngineFactory =
     Class.forName(className, true, classLoader).getDeclaredConstructor().newInstance() as LlmEngineFactory

@@ -9,7 +9,7 @@ import eu.tintera.ai.core.DownloadedModel
 import eu.tintera.ai.core.LiteRtOnDeviceAi
 import eu.tintera.ai.core.AndroidLiteRtPlatform
 import eu.tintera.ai.core.AndroidMeteredNetwork
-import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelRuntimeLoader
 import eu.tintera.ai.core.MlKitOnDeviceAi
 import eu.tintera.ai.core.ModelRuntime
 import eu.tintera.ai.core.ModelVariant
@@ -17,7 +17,7 @@ import eu.tintera.ai.core.RoutingOnDeviceAi
 import eu.tintera.ai.engine.LITERT_ENGINE_FACTORY
 import eu.tintera.ai.engine.LLAMACPP_ENGINE_FACTORY
 import eu.tintera.ai.engine.LLAMACPP_NATIVE_LIBRARY
-import eu.tintera.ai.play.PlayLiteRtRuntime
+import eu.tintera.ai.play.PlayModelRuntime
 import eu.tintera.ai.play.SplitInstallConfirmations
 import eu.tintera.ai.playground.catalog.Catalog
 
@@ -45,10 +45,10 @@ class PlaygroundApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val runtimes: Map<ModelRuntime, LiteRtRuntime> = mapOf(
+        val runtimes: Map<ModelRuntime, ModelRuntimeLoader> = mapOf(
             // Jméno součásti = jméno modulu Gradle (:litertFeature, :llamacppFeature).
             ModelRuntime.LiteRt to TimedRuntime(
-                PlayLiteRtRuntime(
+                PlayModelRuntime(
                     this,
                     module = "litertFeature",
                     nativeLibrary = "litertlm_jni",
@@ -57,7 +57,7 @@ class PlaygroundApplication : Application() {
                 ),
             ),
             ModelRuntime.LlamaCpp to TimedRuntime(
-                PlayLiteRtRuntime(
+                PlayModelRuntime(
                     this,
                     module = "llamacppFeature",
                     nativeLibrary = LLAMACPP_NATIVE_LIBRARY,

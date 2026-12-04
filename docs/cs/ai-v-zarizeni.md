@@ -30,7 +30,7 @@ se nepřeloží (`grep -rn 'eu.tintera.plume\.' client/ai-core/src` najde jen `a
   s `AiFailureReason` a `isReportable` (bez textů); `generateAnswer` (strukturovaně, jinak textem);
   `estimatedTokenCount`; `MeteredNetwork`, `DeviceLoad` a `avoidUnderLoad` i s implementacemi pro
   Android. Stahované modely: `LiteRtOnDeviceAi`, `LiteRtPlatform` (`AndroidLiteRtPlatform`,
-  `DesktopLiteRtPlatform`), `LiteRtRuntime` (`BundledLiteRtRuntime`; `PlayLiteRtRuntime`
+  `DesktopLiteRtPlatform`), `ModelRuntimeLoader` (`BundledModelRuntime`; `PlayModelRuntime`
   a `SplitInstallConfirmations` ve volitelném `ai-play-delivery`), úloha stahování. Gemini Nano
   `MlKitOnDeviceAi` a pomůcka
   `generableStringField` pro ruční `GenerableProvider`. Na iOS `AppleOnDeviceAi` s mostem
@@ -256,7 +256,7 @@ poskytovatelích nemusí vědět nic.
     pro každý runtime zvlášť**: Metal v llama.cpp a GPU v LiteRT-LM jsou různé backendy
     a selhání jednoho nesmí vzít GPU druhému (`LiteRtGpuFallbackTest`).
   - **Test jede nad rozhraním enginu z `:client:ai-engine`** (`LlmEngineFactory`), falešný
-    engine dodá `FakeLiteRtRuntime(engines = …)`.
+    engine dodá `FakeModelRuntimeLoader(engines = …)`.
   - **Ověřeno na emulátoru x86_64** (Qwen3 0.6B, sonda v `AndroidLiteRtPlatform.canRun`, jinak
     se tam model nenabízí): shrnutí chatu napoprvé hlásí v logu „GPU selhalo při generování,
     zkouším CPU" a doběhne na CPU. **Nezdařený pokus na GPU ale stojí ~24 s** — LiteRT-LM bez
@@ -520,10 +520,10 @@ v zařízení (LiteRT-LM)". Gemini Nano a Apple tam nejsou.
 ## Runtime jako součást z Google Play
 
 **Je to volba aplikace, ne knihovny.** `ai-core` na Google Play nezávisí; Play kód
-(`PlayLiteRtRuntime`, `SplitInstallConfirmations`, `com.google.android.play:feature-delivery`) je
+(`PlayModelRuntime`, `SplitInstallConfirmations`, `com.google.android.play:feature-delivery`) je
 ve volitelném modulu `ai-play-delivery` (balíček `eu.tintera.ai.play`). Aplikace distribuovaná
 jako samostatné APK nebo mimo Google Play ho nepoužije: na `ai-litert` a `ai-llamacpp-android`
-závisí přímo a předá `BundledLiteRtRuntime` (dřív jen desktop, teď `javaMain` pro Android
+závisí přímo a předá `BundledModelRuntime` (dřív jen desktop, teď `javaMain` pro Android
 i desktop). Doinstalace z Play by mimo Play stejně skončila `-15`. Plume používá Play cestu
 popsanou níž.
 
@@ -545,7 +545,7 @@ stažení.
   kruh. Keep pravidlo je v `androidApp/proguard-rules.pro` — R8 zpracovává základ i součást
   dohromady. Bez něj by model po stažení hlásil chybu jen v release buildu.
 - **Runtime se stahuje SPOLU s modelem a NAPŘED** (`LiteRtOnDeviceAi.download`,
-  `installRuntimeThenDownload`, testy `LiteRtRuntimeTest`). Desítky MB proti gigabajtům: když
+  `installRuntimeThenDownload`, testy `ModelRuntimeLoaderTest`). Desítky MB proti gigabajtům: když
   instalace selže (aplikace není z Play), uživatel to má vědět hned. Stav pro obrazovku je pořád
   `Downloading`, průběh napřed v bajtech runtime, pak modelu. Instalace běží v `scope` runtime,
   ne v obrazovce, a „Zastavit" ji zruší i v Play (`cancelInstall`).
@@ -556,7 +556,7 @@ stažení.
   Kdo má AI vypnutou, na model se nikdo neptá a nic se nestahuje. **Jen jednou za proces** —
   selhávající instalace (aplikace mimo Play) by se jinak pouštěla s každým dotazem na stav; pak
   zůstává `Paused` a „Pokračovat ve stahování" doinstaluje jen runtime.
-- **Instalaci dělá Play, aplikace poslouchá** (`PlayLiteRtRuntime`). Na instalaci, která běží
+- **Instalaci dělá Play, aplikace poslouchá** (`PlayModelRuntime`). Na instalaci, která běží
   z minulého ťuknutí, se napojí přes `sessionStates` — druhou by Play odmítl. Po instalaci za
   běhu je součást vidět až po `SplitCompat.install` (volá ho i `MainApplication`
   v `attachBaseContext`) a nativní knihovnu napřed načte `SplitInstallHelper.loadLibrary`;
@@ -604,7 +604,7 @@ stažení.
   tím se vrátí i ověřování z odstavce výš. Ověřeno bundletoolem (`build-apks --connected-device`
   a `install-apks`) na emulátoru s dříve staženou Gemmou: bez doinstalace „Model připravený",
   shrnutí načetlo `liblitertlm_jni.so` ze základu (`nativeloader … ok`) a počítalo.
-- **Jméno modulu je jméno součásti** (`PlayLiteRtRuntime.MODULE` = `litertFeature`).
+- **Jméno modulu je jméno součásti** (`PlayModelRuntime.MODULE` = `litertFeature`).
   Přejmenování projektu by instalaci tiše rozbilo.
 - **bundletool chce stejnou sadu ABI ve všech modulech s nativními knihovnami** („All modules
   with native libraries must support the same set of ABIs"). Základ má kvůli TDLib čtyři,
@@ -875,7 +875,7 @@ jako Apple (zvlášť pro každou aplikaci).
   linker hlásí knihovnu pro novější systém.
 - **Metal jen na zařízení**, simulátor CPU (`IosLiteRtPlatform.gpu`, v CMake podle sysrootu).
   Bez Metalu v buildu `LlamaCppEngineFactory.open` s GPU vyhodí dřív, než začne načítat.
-- **Runtime aplikace předá přímo** (`LinkedLiteRtRuntime { LlamaCppEngineFactory() }`): reflexe
+- **Runtime aplikace předá přímo** (`LinkedModelRuntime { LlamaCppEngineFactory() }`): reflexe
   v Kotlin/Native není a doinstalovat nejde nic. Model jiného runtime `IosLiteRtPlatform.canRun`
   nenabídne.
 - **Adresář modelů vyřazený ze zálohy** (`NSURLIsExcludedFromBackupKey`, `Application Support/

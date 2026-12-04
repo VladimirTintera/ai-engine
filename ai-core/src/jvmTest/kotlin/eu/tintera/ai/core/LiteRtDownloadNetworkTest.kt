@@ -43,7 +43,7 @@ class LiteRtDownloadNetworkTest {
 
     private fun ai(metered: Boolean) = LiteRtOnDeviceAi(
         platform,
-        { FakeLiteRtRuntime(installed = true) },
+        { FakeModelRuntimeLoader(installed = true) },
         AlwaysOnline,
         meteredNetwork = object : MeteredNetwork {
             override fun isMetered() = metered

@@ -12,14 +12,14 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 
 /**
- * Přibalený runtime ([BundledLiteRtRuntime]): desktop a Android bez Google Play. Továrnu najde
+ * Přibalený runtime ([BundledModelRuntime]): desktop a Android bez Google Play. Továrnu najde
  * podle jména na classpath; když ji aplikace nepřibalila, instalace selže hned.
  */
-class BundledLiteRtRuntimeTest {
+class BundledModelRuntimeTest {
 
     @Test
     fun bundledFactoryIsInstalledAndLoads() = runTest {
-        val runtime = BundledLiteRtRuntime(BundledFactory::class.java.name)
+        val runtime = BundledModelRuntime(BundledFactory::class.java.name)
 
         assertTrue(runtime.installed())
         assertTrue(runtime.install().toList().isEmpty())
@@ -28,7 +28,7 @@ class BundledLiteRtRuntimeTest {
 
     @Test
     fun missingFactoryFailsInstall() = runTest {
-        val runtime = BundledLiteRtRuntime("eu.tintera.ai.missing.EngineFactory")
+        val runtime = BundledModelRuntime("eu.tintera.ai.missing.EngineFactory")
 
         assertFalse(runtime.installed())
         assertFailsWith<RuntimeInstallException> { runtime.install().toList() }
@@ -36,7 +36,7 @@ class BundledLiteRtRuntimeTest {
     }
 }
 
-/** Továrna, kterou [BundledLiteRtRuntime] vytvoří reflexí; model nenačítá. */
+/** Továrna, kterou [BundledModelRuntime] vytvoří reflexí; model nenačítá. */
 class BundledFactory : LlmEngineFactory {
     override fun open(config: LlmEngineConfig): LlmEngine = error("not used")
 }

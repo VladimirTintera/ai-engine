@@ -42,7 +42,7 @@ class LiteRtForgetPromptsTest {
 
     private val gguf = testModel("gguf", ModelRuntime.LlamaCpp)
     private val engines = RecordingEngines()
-    private val ai = LiteRtOnDeviceAi(platform, { FakeLiteRtRuntime(engines = engines) }, AlwaysOnline)
+    private val ai = LiteRtOnDeviceAi(platform, { FakeModelRuntimeLoader(engines = engines) }, AlwaysOnline)
 
     init {
         File(models, gguf.fileName).writeBytes(TEST_MODEL_BYTES)

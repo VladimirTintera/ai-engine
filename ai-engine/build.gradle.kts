@@ -13,7 +13,7 @@ plugins {
  * Další runtime (třeba llama.cpp) = další modul s implementací týchž rozhraní.
  *
  * Na iOS ho implementuje :ai-llamacpp-ios (llama.cpp přes cinterop); aplikace továrnu předá
- * přímo (`LinkedLiteRtRuntime`), reflexe v Kotlin/Native není.
+ * přímo (`LinkedModelRuntime`), reflexe v Kotlin/Native není.
  */
 kotlin {
     jvmToolchain(17)

@@ -15,9 +15,9 @@ plugins {
  * přes rozhraní. Viz README a docs/cs/ai-v-zarizeni.md, „Modul :client:ai-core“ (z doby v Plume).
  *
  * Runtime modelů (:ai-litert, :ai-llamacpp, :ai-llamacpp-ios) tu není ani při překladu, jen
- * jejich rozhraní (:ai-engine). Odkud se vezme, rozhoduje aplikace (`LiteRtRuntime`): přibalený
- * (`BundledLiteRtRuntime` — desktop, Android jako samostatné APK), na Androidu součást z Google
- * Play stahovaná na požádání (`PlayLiteRtRuntime` z volitelného :ai-play-delivery), na iOS
+ * jejich rozhraní (:ai-engine). Odkud se vezme, rozhoduje aplikace (`ModelRuntimeLoader`): přibalený
+ * (`BundledModelRuntime` — desktop, Android jako samostatné APK), na Androidu součást z Google
+ * Play stahovaná na požádání (`PlayModelRuntime` z volitelného :ai-play-delivery), na iOS
  * slinkovaný frameworkem aplikace. Na Google Play tenhle modul nezávisí.
  */
 kotlin {
@@ -58,7 +58,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kermit)
             implementation(libs.kotlinx.io.core)
-            // `LiteRtRuntime.engines()` vrací továrnu z ai-engine.
+            // `ModelRuntimeLoader.engines()` vrací továrnu z ai-engine.
             api(project(":ai-engine"))
         }
 

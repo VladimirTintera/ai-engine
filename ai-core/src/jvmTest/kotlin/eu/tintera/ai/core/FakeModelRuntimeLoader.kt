@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.flow
  * [progress] a skončí, až test dokončí [finish] (nebo hned, když [finish] je hotový předem).
  * Enginy dává [engines]; bez něj test model nenačítá.
  */
-class FakeLiteRtRuntime(
+class FakeModelRuntimeLoader(
     var installed: Boolean = true,
     private val engines: LlmEngineFactory? = null,
-) : LiteRtRuntime {
+) : ModelRuntimeLoader {
 
     var installs = 0
         private set
