@@ -15,8 +15,10 @@ plugins {
  * přes rozhraní. Viz README a docs/cs/ai-v-zarizeni.md, „Modul :client:ai-core“ (z doby v Plume).
  *
  * Runtime modelů (:ai-litert, :ai-llamacpp, :ai-llamacpp-ios) tu není ani při překladu, jen
- * jejich rozhraní (:ai-engine); na Androidu jsou to součásti z Google Play, které deklaruje
- * aplikace, na desktopu je přibalí vstupní bod, na iOS je slinkuje framework aplikace.
+ * jejich rozhraní (:ai-engine). Odkud se vezme, rozhoduje aplikace (`LiteRtRuntime`): přibalený
+ * (`BundledLiteRtRuntime` — desktop, Android jako samostatné APK), na Androidu součást z Google
+ * Play stahovaná na požádání (`PlayLiteRtRuntime` z volitelného :ai-play-delivery), na iOS
+ * slinkovaný frameworkem aplikace. Na Google Play tenhle modul nezávisí.
  */
 kotlin {
     jvmToolchain(17)
@@ -79,9 +81,7 @@ kotlin {
             // Stahování modelu na pozadí (`AiModelDownloadWorker`, podtřídu dává aplikace).
             api(libs.androidx.work.runtime)
             implementation(libs.androidx.core.ktx)
-            // Runtime modelu jako součást z Google Play (`PlayLiteRtRuntime`); `api`, protože
-            // žádost o souhlas (`SplitInstallConfirmations.Request`) nese stav instalace.
-            api(libs.play.feature.delivery)
+            // Žádné Google Play: runtime jako součást z Play je volitelný :ai-play-delivery.
         }
 
         jvmMain {

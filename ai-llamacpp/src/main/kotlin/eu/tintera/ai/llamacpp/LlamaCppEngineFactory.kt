@@ -156,8 +156,8 @@ private class LlamaCppConversation(
 private const val INVALID_GRAMMAR = -3
 
 /**
- * Nativní strana (`ai_engine_llama.cpp`). Na Androidu je knihovna v součásti z Google Play, na
- * desktopu v jaru :ai-llamacpp-desktop.
+ * Nativní strana (`ai_engine_llama.cpp`). Na Androidu je knihovna v APK aplikace nebo v součásti
+ * z Google Play, na desktopu v jaru :ai-llamacpp-desktop.
  */
 internal object LlamaNative {
 
@@ -187,7 +187,8 @@ internal object LlamaNative {
 
     /**
      * Knihovna v jaru (desktop) se vybalí do [cacheDir] a načte cestou; jinak se načte jménem
-     * (Android: součást z Play, kterou už načetl `SplitInstallHelper`, viz `PlayLiteRtRuntime`).
+     * (Android: z APK, nebo ze součásti z Play, kterou už načetl `SplitInstallHelper`, viz
+     * `PlayLiteRtRuntime`).
      *
      * Vybaluje se do složky pojmenované podle otisku obsahu, ne přes starou kopii: nahranou DLL
      * Windows přepsat ani smazat nedovolí, takže by nová verze aplikace vedle běžící staré

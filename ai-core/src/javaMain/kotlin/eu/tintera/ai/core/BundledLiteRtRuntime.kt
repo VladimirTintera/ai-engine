@@ -5,10 +5,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /**
- * Desktop: runtime je v balíčku aplikace (v Plume :client:desktopApp závisí na :ai-litert
- * a :ai-llamacpp-desktop), nic se nedoinstalovává. Chybí jen v buildu, který modul
- * nepřibalil — pak se model nenabídne stejně jako bez nativní knihovny
- * (`DesktopLiteRtPlatform.canRun`). Jedna instance na runtime ([factoryClass]).
+ * Runtime přibalený v aplikaci, nic se nedoinstalovává. Jedna instance na runtime ([factoryClass]).
+ *
+ * - **Desktop**: aplikace závisí na :ai-litert a :ai-llamacpp-desktop (v Plume :client:desktopApp).
+ *   Chybí jen v buildu, který modul nepřibalil — pak se model nenabídne stejně jako bez nativní
+ *   knihovny (`DesktopLiteRtPlatform.canRun`).
+ * - **Android bez Google Play** (samostatné APK, jiný obchod): aplikace závisí na :ai-litert
+ *   a :ai-llamacpp-android přímo. Nativní knihovnu si runtime načte sám jménem
+ *   (`System.loadLibrary`), v APK ji systém najde. Runtime, který aplikace nepřibalila, hlásí
+ *   [install] jako [RuntimeInstallException] hned, ještě před stažením modelu.
  */
 class BundledLiteRtRuntime(
     /** Implementace [LlmEngineFactory], viz konstanty v :ai-engine. */

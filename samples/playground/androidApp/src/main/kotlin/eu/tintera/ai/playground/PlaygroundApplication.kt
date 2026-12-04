@@ -13,12 +13,12 @@ import eu.tintera.ai.core.LiteRtRuntime
 import eu.tintera.ai.core.MlKitOnDeviceAi
 import eu.tintera.ai.core.ModelRuntime
 import eu.tintera.ai.core.ModelVariant
-import eu.tintera.ai.core.PlayLiteRtRuntime
 import eu.tintera.ai.core.RoutingOnDeviceAi
-import eu.tintera.ai.core.SplitInstallConfirmations
 import eu.tintera.ai.engine.LITERT_ENGINE_FACTORY
 import eu.tintera.ai.engine.LLAMACPP_ENGINE_FACTORY
 import eu.tintera.ai.engine.LLAMACPP_NATIVE_LIBRARY
+import eu.tintera.ai.play.PlayLiteRtRuntime
+import eu.tintera.ai.play.SplitInstallConfirmations
 import eu.tintera.ai.playground.catalog.Catalog
 
 /**

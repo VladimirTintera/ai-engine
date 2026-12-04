@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
  * tady je jen to, co se nad souborem děje uvnitř runtime.
  *
  * Implementace na JVM musí mít veřejný konstruktor bez parametrů: aplikace ji vytváří reflexí podle
- * jména ([LITERT_ENGINE_FACTORY]), protože na Androidu leží v modulu, který se doinstaluje
+ * jména ([LITERT_ENGINE_FACTORY]), protože na Androidu může ležet v modulu, který se doinstaluje
  * z Google Play až na požádání, a základ aplikace na jeho třídy při překladu nevidí. Na iOS
  * reflexe není a runtime je v aplikaci vždycky: továrnu aplikace vytvoří sama a předá ji přímo.
  */
@@ -156,8 +156,8 @@ const val LLAMACPP_ENGINE_FACTORY = "eu.tintera.ai.llamacpp.LlamaCppEngineFactor
 
 /**
  * Nativní knihovna llama.cpp (`libai_engine_llama.so`, `ai_engine_llama.dll`…), jak ji staví
- * :ai-llamacpp-android a :ai-llamacpp-desktop. Na Androidu ji aplikace předává `PlayLiteRtRuntime`
- * (načte se ze součásti z Google Play dřív než runtime), na desktopu podle ní `DesktopLiteRtPlatform`
- * pozná, jestli je v balíčku.
+ * :ai-llamacpp-android a :ai-llamacpp-desktop. Na Androidu s Google Play ji aplikace předává
+ * `PlayLiteRtRuntime` (načte se ze součásti dřív než runtime; přibalenou si runtime načte sám),
+ * na desktopu podle ní `DesktopLiteRtPlatform` pozná, jestli je v balíčku.
  */
 const val LLAMACPP_NATIVE_LIBRARY = "ai_engine_llama"

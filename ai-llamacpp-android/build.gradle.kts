@@ -12,7 +12,8 @@ plugins {
  *   Bump = `git -C ai-llamacpp/llama.cpp fetch --depth 1 origin tag bNNNNN` a checkout.
  * - **Samostatný Android modul jen kvůli nativnímu buildu** — KMP plugin pro Android nativní
  *   build z CMake neumí, a kód v Kotlinu sdílí s desktopem.
- * - **Do aplikace ho dává součást z Google Play** (v Plume :client:llamacppFeature), ne `shared`.
+ * - **Do aplikace ho dává aplikace sama**: přímou závislostí (samostatné APK,
+ *   `BundledLiteRtRuntime`), nebo přes součást z Google Play (v Plume :client:llamacppFeature).
  * - **Jen arm64-v8a a x86_64** (x86_64 kvůli emulátoru). Na 32bitových telefonech se model
  *   nenabízí a součást má pro jejich ABI prázdný soubor, viz Plume client/llamacppFeature.
  * - **NDK r28+ kvůli 16KB stránkám**, které Play od Androidu 15 vyžaduje u nativních knihoven.

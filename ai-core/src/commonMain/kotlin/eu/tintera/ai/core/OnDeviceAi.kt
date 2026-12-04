@@ -201,7 +201,8 @@ sealed interface ModelVariant {
 }
 
 /**
- * Čím se stahovaný model počítá. Na Androidu je každý runtime vlastní součást z Google Play.
+ * Čím se stahovaný model počítá. Každý runtime je vlastní modul; odkud se vezme (přibalený, nebo
+ * na Androidu součást z Google Play), rozhoduje aplikace přes `LiteRtRuntime`.
  * Jestli umí GPU, záleží na platformě (`LiteRtPlatform.gpu`).
  */
 enum class ModelRuntime {
@@ -306,7 +307,7 @@ class NotEnoughSpaceException(val neededBytes: Long) : Exception("Not enough spa
 
 /**
  * Runtime modelu se nepodařilo doinstalovat (na Androidu součást z Google Play, viz
- * `PlayLiteRtRuntime`). Hlásí se ZVLÁŠŤ, ne jako selhání stahování modelu: model se ani nezačal
+ * `PlayLiteRtRuntime`), nebo ho aplikace nepřibalila (`BundledLiteRtRuntime`). Hlásí se ZVLÁŠŤ, ne jako selhání stahování modelu: model se ani nezačal
  * stahovat, chyba je v doručení aplikace, a kdo ji hlásí, má z obrazovky poznat, kterou z nich
  * vidí. [code] je kód od Google Play (`SplitInstallErrorCode`), když nějaký je.
  */

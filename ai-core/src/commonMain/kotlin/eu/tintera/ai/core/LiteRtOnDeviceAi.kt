@@ -50,9 +50,9 @@ import kotlinx.io.writeString
  * je za [LiteRtPlatform], síť za `httpDownload` (`HttpURLConnection`, na iOS `NSURLSession`).
  *
  * - **Samotnou knihovnu LiteRT-LM tu nevidíme**, jen rozhraní enginu (:ai-engine). Runtime
- *   dává [LiteRtRuntime]: na desktopu přibalený, na Androidu součást z Google Play, která se
- *   doinstaluje SPOLU s modelem ([download]), na iOS slinkovaný v aplikaci. Model je připravený,
- *   až když je tu obojí.
+ *   dává [LiteRtRuntime] od aplikace: přibalený (`BundledLiteRtRuntime`, na iOS
+ *   [LinkedLiteRtRuntime]), nebo na Androidu součást z Google Play (`PlayLiteRtRuntime`), která se
+ *   doinstaluje SPOLU s modelem ([download]). Model je připravený, až když je tu obojí.
  * - **Stahuje se do `.part` a přejmenovává až hotový a ověřený** ([DownloadedModel.sha256]).
  *   Soubor jde do nativního parseru v našem procesu, takže podvržený objekt na CDN nebo `.part`
  *   slepený ze špatných rozsahů se do něj dostat nesmí. Přerušené stahování navazuje (`Range`)
@@ -90,7 +90,7 @@ import kotlinx.io.writeString
  */
 class LiteRtOnDeviceAi(
     private val platform: LiteRtPlatform,
-    /** Runtime pro model podle [DownloadedModel.runtime]; na Androidu každý jiná součást z Play. */
+    /** Runtime pro model podle [DownloadedModel.runtime]; s Play na Androidu každý jiná součást. */
     private val runtimes: (ModelRuntime) -> LiteRtRuntime,
     /** Připojení k síti: stav „čeká na síť" a navázání po výpadku. */
     private val connectivity: Connectivity,

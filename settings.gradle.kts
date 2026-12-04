@@ -40,6 +40,8 @@ plugins {
 include(":ai-engine")
 // On-device model providers (Gemini Nano via ML Kit GenAI, downloaded models, Apple Foundation Models).
 include(":ai-core")
+// Optional: model runtimes as on-demand Google Play feature modules (`PlayLiteRtRuntime`).
+include(":ai-play-delivery")
 // Runtime implementations: LiteRT-LM and llama.cpp (JVM code + native library per platform).
 include(":ai-litert")
 include(":ai-llamacpp")

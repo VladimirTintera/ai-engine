@@ -1,4 +1,4 @@
-package eu.tintera.ai.core
+package eu.tintera.ai.play
 
 import android.content.Context
 import co.touchlab.kermit.Logger
@@ -10,6 +10,11 @@ import com.google.android.play.core.splitinstall.SplitInstallRequest
 import com.google.android.play.core.splitinstall.SplitInstallSessionState
 import com.google.android.play.core.splitinstall.SplitInstallStateUpdatedListener
 import com.google.android.play.core.splitinstall.model.SplitInstallSessionStatus
+import eu.tintera.ai.core.DownloadStoppedException
+import eu.tintera.ai.core.LiteRtRuntime
+import eu.tintera.ai.core.ModelDownload
+import eu.tintera.ai.core.RuntimeInstallException
+import eu.tintera.ai.core.loadEngineFactory
 import eu.tintera.ai.engine.LlmEngineFactory
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +38,8 @@ import kotlinx.coroutines.flow.callbackFlow
  *   v aktivitě přes [SplitInstallConfirmations]; dokud uživatel neodpoví, instalace stojí.
  * - **Mimo Google Play to nejde** (APK z `assembleDebug`, jiný obchod) — instalace selže
  *   (`APP_NOT_OWNED`, -15) a model se nestáhne. Pro vývoj se součást instaluje spolu s aplikací, viz
- *   docs/cs/ai-v-zarizeni.md, „Runtime jako součást z Google Play".
+ *   docs/cs/ai-v-zarizeni.md, „Runtime jako součást z Google Play". Aplikace distribuovaná jako
+ *   samostatné APK tenhle modul nepoužije a runtime přibalí (`BundledLiteRtRuntime` z :ai-core).
  */
 class PlayLiteRtRuntime(
     context: Context,

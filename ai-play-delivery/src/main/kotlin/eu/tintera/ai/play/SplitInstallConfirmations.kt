@@ -1,4 +1,4 @@
-package eu.tintera.ai.core
+package eu.tintera.ai.play
 
 import com.google.android.play.core.splitinstall.SplitInstallSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
